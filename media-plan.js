@@ -86,7 +86,10 @@
     if (!series(name)) return null;
     const win = planWindow(from, to, factDates[factDates.length - 1]);
     if (!win) return null;
-    const fact = sum(factDates.map((d, i) => (d >= win.from && d <= win.to ? factValues[i] : 0)));
+    const covered = factDates.map((d, i) => ({ d, value: factValues[i] })).filter(({ d }) => d >= win.from && d <= win.to);
+    const expected = plan.data.dates.filter((d) => d >= win.from && d <= win.to);
+    if (covered.length !== expected.length || !covered.every(({ value }) => Number.isFinite(value)) || expected.some((d) => !factDates.includes(d))) return null;
+    const fact = sum(covered.map(({ value }) => value));
     const base = sumPlan(name, win.from, win.to, 'base');
     const fav = sumPlan(name, win.from, win.to, 'favorable');
     return { ...win, fact, base, fav, toBase: fact / base - 1, status: status(fact, base, fav) };
@@ -104,9 +107,8 @@
   }
   function factSeries(name) {
     const project = state.data.media.projects.find((p) => p.id === 'skillbox-media');
-    if (name === TOTAL) return { dates: project.dates, values: project.seo };
-    const section = project.sections.find((s) => s.name === name);
-    return section ? { dates: project.dates, values: section.seo } : null;
+    if (name !== TOTAL && !project.sections.some((s) => s.name === name)) return null;
+    return { dates: project.dates, values: mediaSeriesFor(project, name, { type: 'all', search: 'all' }).seo };
   }
 
   // Итоги периода: факт по asOf, план на ту же дату и на весь период, прогноз по текущему темпу.
@@ -266,6 +268,20 @@
       clearResults();
       $('#plan-no-section').textContent = `Для редакции «${state.mediaSection}» в прогнозе нет отдельного плана (она входит в служебные вложенности). Выберите «${TOTAL}» или другую редакцию.`;
       select.value = '';
+      return;
+    }
+    const asOf = state.data.meta.asOf;
+    const availableEnd = asOf < plan.data.dates[plan.data.dates.length - 1] ? asOf : plan.data.dates[plan.data.dates.length - 1];
+    const incomplete = availableEnd >= plan.data.dates[0] && options.some((name) => {
+      const fs = factSeries(name);
+      return !fs || !Array.isArray(fs.values) || !fs.dates.includes(availableEnd) || !compare(name, fs.dates, fs.values, plan.data.dates[0], availableEnd);
+    });
+    if (incomplete) {
+      clearResults();
+      $('#plan-body').hidden = true;
+      $('#plan-status').hidden = true;
+      $('#plan-no-section').hidden = false;
+      $('#plan-no-section').textContent = 'Сравнение с планом недоступно: в факте за плановые дни есть пропуски.';
       return;
     }
     $('#plan-no-section').textContent = '';

@@ -74,11 +74,18 @@
     url.searchParams.set('view', view);
     url.searchParams.set('grain', 'day'); url.searchParams.set('from', result.from); url.searchParams.set('to', result.to);
     if (metric === 'leads') { url.searchParams.set('lead', id); url.searchParams.set('page', 'all'); }
-    else { url.searchParams.set('project', id); url.searchParams.set('section', 'Все /media/'); }
+    else {
+      url.searchParams.set('project', id); url.searchParams.set('section', 'Все /media/');
+      url.searchParams.set('type', 'all'); url.searchParams.set('search', 'all');
+      url.searchParams.delete('engine'); // The media search filter is named search in the URL.
+    }
     const o = readOptions();
     url.searchParams.set('wc_panel', 'delta'); url.searchParams.set('wc_delta', o.kind); url.searchParams.set('wc_metric', metric);
     url.hash = location.hash;
     return url.href;
+  }
+  function projectSeo(row) {
+    return mediaSeriesFor(row, row.id === 'skillbox-media' ? 'Все /media/' : 'all', { type: 'all', search: 'all' }).seo;
   }
   function delta(data = current()?.data) {
     const root = document.getElementById('r3-delta');
@@ -100,9 +107,10 @@
       const rows = metric === 'leads' ? data.leads?.entities || [] : data.media?.projects || [];
       const body = root.querySelector('#r3-delta-body');
       body.innerHTML = `<h3 id="r3-delta-title">Производная · разница факта</h3><p>Только ${metric === 'leads' ? 'лиды всех страниц проекта' : 'проектные SEO-визиты'}. Последний день ряда не позже среза ${date(data.meta?.asOf)}; это не история обновлений файла.</p><div class="r3-switches"><div role="group" aria-label="Метрика">${[['leads', 'Лиды'], ['media-seo', 'SEO-визиты']].map(([key, label]) => `<button type="button" data-r3-action="metric-${key}" aria-pressed="${metric === key}">${label}</button>`).join('')}</div><div role="group" aria-label="Окно сравнения">${[['day', 'День'], ['week', '7 дней']].map(([key, label]) => `<button type="button" data-r3-action="kind-${key}" aria-pressed="${kind === key}">${label}</button>`).join('')}</div></div><p>А — последнее окно; Б — предыдущее равное окно. Единица: ${unit}. Разница не объясняет причину изменения.</p><div class="r3-delta-rows">${rows.length ? rows.map((row) => {
-        const r = compareWindows(row.dates, metric === 'leads' ? row.fact : row.seo, data.meta?.asOf, kind);
+        const values = metric === 'leads' ? row.fact : projectSeo(row);
+        const r = compareWindows(row.dates, values, data.meta?.asOf, kind);
         return `<article class="r3-delta-row" data-r3-id="${esc(row.id)}"><h4>${esc(row.name)}</h4><p class="r3-window-dates">${r.T ? `А: ${period(r.aFrom, r.aTo)}<br>Б: ${period(r.bFrom, r.bTo)}` : 'Периоды недоступны: нет дат ряда'}</p><dl><div><dt>А · ${unit}</dt><dd data-r3-value="A">${value(r.A)}</dd></div><div><dt>Б · ${unit}</dt><dd data-r3-value="B">${value(r.B)}</dd></div><div><dt>А − Б · ${unit}</dt><dd data-r3-value="delta">${signed(r.delta)}</dd></div><div><dt>К базе Б</dt><dd data-r3-value="percent">${r.ok && r.B > 0 ? `${r.percent > 0 ? '+' : r.percent < 0 ? '−' : ''}${decimal.format(Math.abs(r.percent))}%` : r.ok ? 'Процент не определён: Б = 0' : '—'}</dd></div></dl>${!r.ok ? `<p class="r3-incomplete">${esc(r.reason)}${r.T ? ` · А: ${r.aCount}/${r.n} дн., Б: ${r.bCount}/${r.n} дн.` : ''}. Неполное окно не суммируется.</p>` : ''}${r.T ? `<a data-r3-action="row-${esc(row.id)}" href="${esc(rowHref(row.id, metric, r))}">Проверить ряд · оба окна</a>` : ''}</article>`;
-      }).join('') : '<p>Нет рядов для сравнения.</p>'}</div><details ${methodOpen ? 'open' : ''}><summary>Формула и полнота окон</summary><p>${kind === 'week' ? 'А = Σ X(T−6…T); Б = Σ X(T−13…T−7).' : 'А = X(T); Б = X(T−1).'} Разница = А − Б; процент = (А − Б) / Б × 100%, только при Б &gt; 0. T — последняя календарная дата ряда ≤ meta.asOf. Ноль — измерение, null, отсутствующая или повторная дата — недостаток данных, не ноль. Нет плана — сравниваем только факт. Источник: data.json; leads.entities[].fact или media.projects[].seo. Продуктовые BI-меры, Direct и редакции не суммируются.</p></details>`;
+      }).join('') : '<p>Нет рядов для сравнения.</p>'}</div><details ${methodOpen ? 'open' : ''}><summary>Формула и полнота окон</summary><p>${kind === 'week' ? 'А = Σ X(T−6…T); Б = Σ X(T−13…T−7).' : 'А = X(T); Б = X(T−1).'} Разница = А − Б; процент = (А − Б) / Б × 100%, только при Б &gt; 0. T — последняя календарная дата ряда ≤ meta.asOf. Ноль — измерение, null, отсутствующая или повторная дата — недостаток данных, не ноль. Нет плана — сравниваем только факт. Источник: data.json; leads.entities[].fact или общий срез mediaBreakdown, при его отсутствии исторический media.projects[].seo. Продуктовые BI-меры, Direct и редакции не суммируются.</p></details>`;
     }
     root.querySelectorAll('button[data-r3-action]').forEach((button) => button.addEventListener('click', () => {
       const action = button.dataset.r3Action;

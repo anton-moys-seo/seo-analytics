@@ -2,7 +2,7 @@ const state = {
   data: null, view: 'leads',
   leadId: 'core', leadGranularity: 'day', leadFrom: null, leadTo: null, leadPage: 'all',
   direction: null, directionGranularity: 'day', directionFrom: null, directionTo: null,
-  mediaId: 'skillbox-media', mediaSection: 'Все /media/', mediaGranularity: 'day', mediaFrom: null, mediaTo: null,
+  mediaId: 'skillbox-media', mediaSection: 'Все /media/', mediaType: 'all', mediaSearch: 'all', mediaGranularity: 'day', mediaFrom: null, mediaTo: null,
   planPeriod: null, planView: 'cum',
   blog: undefined, // undefined — ещё не запрашивался; null — недоступен; object — blog.json
   yoy: undefined, // undefined — ещё не запрашивался; null — недоступен; object — yoy.json
@@ -42,6 +42,8 @@ window.loadJSON = async function loadJSON(name, options = {}) {
   }
   const response = await fetch(name + '.enc', { cache: 'no-store' });
   if (response.status === 404) {
+    // Discover допускается только в зашифрованном пакете, без открытого fallback.
+    if (name === 'discover.json') throw new Error('404');
     // Локальная разработка без шифрования.
     const plain = await fetch(name, { cache: 'no-store' });
     if (!plain.ok) throw new Error(String(plain.status));
@@ -82,6 +84,10 @@ function sumNullable(values) {
 // План за период имеет смысл только при наличии плана на каждый выбранный день.
 function sumComplete(values) {
   return values.length && values.every(Number.isFinite) ? sum(values) : null;
+}
+function mediaCoverage(values) {
+  const known = values.filter(Number.isFinite);
+  return { total: values.length, count: known.length, value: known.length ? sum(known) : null, complete: values.length > 0 && known.length === values.length };
 }
 function rangeIndexes(dates, start, end) {
   return dates.map((day, index) => ({ day, index })).filter((item) => item.day >= start && item.day <= end).map((item) => item.index);
@@ -214,7 +220,8 @@ function renderLineChart(container, dates, series, options = {}) {
   const innerH = height - margin.top - margin.bottom;
   const allValues = series.flatMap((item) => item.values.filter((value) => value !== null && value !== undefined));
   if (!allValues.length) {
-    container.innerHTML = '<div class="empty" role="status">Нет данных для выбранного среза. Выберите другой период или объект; пропуски не означают ноль.</div>';
+    container.innerHTML = '<div class="empty" role="status"></div>';
+    container.firstElementChild.textContent = options.emptyMessage || 'Нет данных для выбранного среза. Выберите другой период или объект; пропуски не означают ноль.';
     return;
   }
   const scale = niceScale(options.maximum ?? Math.max(...allValues));
@@ -993,20 +1000,143 @@ function renderForecast() {
   renderForecastIntegrations(meta);
 }
 
-function currentMediaSeries() {
-  const project = state.data.media.projects.find((item) => item.id === state.mediaId);
-  if (project.id === 'skillbox-media' && state.mediaSection !== 'Все /media/') {
-    const section = project.sections.find((item) => item.name === state.mediaSection);
-    return { project, label: section.name, seo: section.seo, direct: section.direct };
+// Независимый контракт месячной истории: только release-minimal и полный куб.
+const MONTHLY_HISTORY_SNAPSHOT = 'registry-sha256:1bc93d5abab82a599c3dbe89c4789164c46249844e23487f3ee28c85f8a5a3b0';
+const MONTHLY_HISTORY_MONTHS = Array.from({ length: 10 }, (_, i) => `2026-${String(i + 1).padStart(2, '0')}`);
+const MONTHLY_HISTORY_SECTIONS = ['Все /media/', 'Истории', 'Дизайн', 'Код', 'Геймдев', 'Бизнес', 'Маркетинг', 'Управление', 'Кино', 'Музыка', 'Проектная фотография', 'Развитие', 'Здоровье', 'Деньги', 'Образование', 'EdTech', 'Корпоративное обучение', 'Блог Skillbox', 'Глоссарий', 'Спецпроекты'];
+const MONTHLY_HISTORY_SOURCE = {
+  granularity: 'month', dateFrom: '2026-01-01', dateTo: '2026-10-31', observedAt: '2026-11-18',
+  scope: "ym:s:startURL=~'^https://skillbox[.]ru/media/' AND ym:s:lastSignTrafficSource=='organic'",
+  engineDimension: 'ym:s:lastSignSearchEngineRoot', attribution: 'CROSS_DEVICE_LAST_SIGNIFICANT',
+  timezone: 'Europe/Moscow', timezoneConfidence: 'inferred-from-counter-settings', comparableWithLegacyDaily: false,
+};
+function monthlyHistoryExactKeys(value, keys) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value) &&
+    Object.keys(value).length === keys.length && keys.every((key) => Object.prototype.hasOwnProperty.call(value, key));
+}
+function monthlyHistoryExactObject(value, expected) {
+  return monthlyHistoryExactKeys(value, Object.keys(expected)) && Object.keys(expected).every((key) => value[key] === expected[key]);
+}
+// Возвращает Map координат или null; никакие частичные данные не допускаются.
+function monthlyHistoryRows(dataset, dailySnapshot) {
+  const sha = dailySnapshot?.registrySha256;
+  if (typeof sha !== 'string' || !/^[0-9a-f]{64}$/.test(sha) ||
+      dailySnapshot.id !== `registry-sha256:${sha}` || dailySnapshot.id !== MONTHLY_HISTORY_SNAPSHOT ||
+      dailySnapshot.evidenceFrom !== '2026-11-18' || dailySnapshot.evidenceTo !== '2026-11-26' || dailySnapshot.complete !== false ||
+      !monthlyHistoryExactKeys(dataset, ['version', 'profile', 'seriesId', 'project', 'snapshot', 'source', 'rows']) ||
+      dataset.version !== 1 || dataset.profile !== 'release-minimal' || dataset.seriesId !== 'skillbox-media-monthly-https-root-2026-01_10-v1' || dataset.project !== 'skillbox-media' ||
+      !monthlyHistoryExactObject(dataset.snapshot, { id: MONTHLY_HISTORY_SNAPSHOT, evidenceFrom: '2026-11-18', evidenceTo: '2026-11-26', complete: false }) ||
+      !monthlyHistoryExactObject(dataset.source, MONTHLY_HISTORY_SOURCE) ||
+      !Array.isArray(dataset.rows) || dataset.rows.length !== 1200) return null;
+  const index = new Map();
+  for (const row of dataset.rows) {
+    if (!monthlyHistoryExactKeys(row, ['month', 'section', 'type', 'channel', 'cohortVisits']) ||
+        !MONTHLY_HISTORY_MONTHS.includes(row.month) || !MONTHLY_HISTORY_SECTIONS.includes(row.section) ||
+        !['news', 'articles'].includes(row.type) || !['all', 'yandex', 'google'].includes(row.channel) ||
+        !Number.isSafeInteger(row.cohortVisits) || row.cohortVisits < 0) return null;
+    const key = JSON.stringify([row.month, row.section, row.type, row.channel]);
+    if (index.has(key)) return null;
+    index.set(key, row.cohortVisits);
   }
-  return { project, label: project.id === 'skillbox-media' ? 'Все /media/' : project.name, seo: project.seo, direct: project.direct };
+  if (index.size !== 1200) return null;
+  for (const month of MONTHLY_HISTORY_MONTHS) for (const section of MONTHLY_HISTORY_SECTIONS) for (const type of ['news', 'articles']) {
+    const value = (channel) => index.get(JSON.stringify([month, section, type, channel]));
+    const all = value('all'), yandex = value('yandex'), google = value('google');
+    // Вычитание исключает переполнение при сложении безопасных целых.
+    if (all < yandex || all - yandex < google) return null;
+  }
+  return index;
+}
+function renderMonthlyHistory() {
+  const body = document.getElementById('media-history-body');
+  const status = document.getElementById('media-history-status');
+  if (!body || !status) return;
+  body.textContent = '';
+  if (state.mediaId !== 'skillbox-media') { status.textContent = 'Месячная история для этого проекта недоступна.'; return; }
+  if (state.mediaType === 'all') { status.textContent = 'Выберите тип материала: новости или статьи.'; return; }
+  if (!['news', 'articles'].includes(state.mediaType)) { status.textContent = 'Месячная история для этого типа недоступна.'; return; }
+  const rows = monthlyHistoryRows(state.data?.mediaMonthlyHttpsRootArchive, state.data?.mediaArchivedCohorts?.snapshot);
+  if (!rows || !MONTHLY_HISTORY_SECTIONS.includes(state.mediaSection) || !['all', 'yandex', 'google'].includes(state.mediaSearch)) {
+    status.textContent = 'Месячная история недоступна: данные отсутствуют или не прошли проверку.'; return;
+  }
+  const type = state.mediaType === 'news' ? 'Новости' : 'Статьи';
+  const channel = { all: 'Все поисковые системы', yandex: 'Яндекс', google: 'Google' }[state.mediaSearch];
+  status.textContent = `Skillbox Media · ${state.mediaSection} · ${type} · ${channel}. Период и детализация общего графика не влияют на эту таблицу.`;
+  MONTHLY_HISTORY_MONTHS.forEach((month, i) => {
+    const row = document.createElement('tr');
+    const heading = document.createElement('th'); heading.scope = 'row'; heading.textContent = `${monthNames[i]} 2026`;
+    const value = document.createElement('td'); value.textContent = formatNumber(rows.get(JSON.stringify([month, state.mediaSection, state.mediaType, state.mediaSearch])));
+    row.append(heading, value); body.appendChild(row);
+  });
+}
+
+function mediaPlanAllowed() { return state.mediaType === 'all' && state.mediaSearch === 'all'; }
+const ARCHIVE_START = '2026-11-19', ARCHIVE_END = '2026-11-25';
+const ARCHIVE_NOTE = 'Визиты на URL, найденные в архивных снимках на 18–26.11. Это частичный исторический реестр, не полный текущий тип и не его нижняя граница. Теги относятся к разным снимкам и могли измениться. Неизвестные URL включают другие типы и навигацию; долю пропущенных новостей или полноту типа оценить нельзя. Другие дни в этой когорте недоступны; пропуск не означает ноль. План для выборки недоступен.';
+const ARCHIVE_SHORT = 'Частичная архивная выборка URL за 19–25.11.2026: не полный текущий тип и не его нижняя граница. План недоступен.';
+function archiveMode() { return state.mediaId === 'skillbox-media' && ['news', 'articles'].includes(state.mediaType); }
+// Схема version=1: один архивный реестр, отдельный cohortId для каждого типа.
+function archivedCohortRows(dataset) {
+  const snapshot = dataset?.snapshot, source = dataset?.source, sha = snapshot?.registrySha256;
+  if (dataset?.version !== 1 || typeof sha !== 'string' || !/^[0-9a-f]{64}$/.test(sha) || snapshot.id !== `registry-sha256:${sha}` || snapshot.complete !== false || snapshot.evidenceFrom !== '2026-11-18' || snapshot.evidenceTo !== '2026-11-26' || dataset.id !== `skillbox-archive-cohort-20261118-20261126-${sha.slice(0, 16)}` || source?.dateFrom !== ARCHIVE_START || source.dateTo !== ARCHIVE_END || source.counter !== '45205785' || source.metric !== 'ym:s:visits' || source.attribution !== 'CROSS_DEVICE_LAST_SIGNIFICANT' || source.timezone !== '+03:00' || dataset.metrics?.all !== 'organic' || dataset.metrics.yandex !== 'organic/yandex' || dataset.metrics.google !== 'organic/google' || dataset.metrics.direct !== 'direct' || !Array.isArray(dataset.rows)) return null;
+  const index = new Map();
+  for (const row of dataset.rows) {
+    if (!row || row.project !== 'skillbox-media' || typeof row.section !== 'string' || !row.section.trim() || !['news', 'articles'].includes(row.type) || row.cohortId !== `${dataset.id}-${row.type}` || typeof row.date !== 'string' || !/^2026-11-(19|2[0-5])$/.test(row.date)) return null;
+    const key = JSON.stringify([row.project, row.section, row.type, row.date]);
+    if (index.has(key)) return null;
+    const values = { section: row.section, type: row.type };
+    for (const channel of ['all', 'yandex', 'google', 'direct']) {
+      const value = row.metrics?.[channel]?.cohort_visits;
+      values[channel] = Number.isSafeInteger(value) && value >= 0 ? value : null;
+    }
+    index.set(key, values);
+  }
+  return index;
+}
+function mediaSeriesFor(project, sectionName, selection = {}) {
+  const type = project.id === 'skillbox-media' ? (selection.type ?? state.mediaType) : 'all';
+  const search = selection.search ?? state.mediaSearch;
+  // Срез «Словарь» нельзя показывать до подтверждения состава и источника классификации.
+  if (type === 'glossary') return { seo: project.dates.map(() => null), direct: project.dates.map(() => null) };
+  if (project.id === 'skillbox-media' && ['news', 'articles'].includes(type)) {
+    const rows = archivedCohortRows(state.data.mediaArchivedCohorts);
+    const pick = (key) => project.dates.map((date) => rows?.get(JSON.stringify([project.id, sectionName, type, date]))?.[key] ?? null);
+    return { seo: pick(search), direct: search === 'all' ? pick('direct') : project.dates.map(() => null) };
+  }
+  const section = project.id === 'skillbox-media' && sectionName !== 'Все /media/'
+    ? project.sections.find((item) => item.name === sectionName) : project;
+  const breakdown = state.data.mediaBreakdown?.projects?.[project.id];
+  const types = breakdown?.sections?.[project.id === 'skillbox-media' ? sectionName : 'all'];
+  const hasSlice = types != null && Object.prototype.hasOwnProperty.call(types, type);
+  const record = hasSlice ? types[type] : null;
+  if (!hasSlice && type === 'all' && search === 'all' && section) {
+    return { seo: Array.isArray(section.seo) ? section.seo : project.dates.map(() => null), direct: Array.isArray(section.direct) ? section.direct : project.dates.map(() => null) };
+  }
+  const positions = new Map((breakdown?.dates || []).map((date, i) => [date, i]));
+  const align = (key) => project.dates.map((date) => {
+    const index = positions.get(date), value = index === undefined ? null : record?.[key]?.[index];
+    return Number.isFinite(value) ? value : null;
+  });
+  return { seo: align(search), direct: search === 'all' ? align('direct') : project.dates.map(() => null) };
+}
+function currentMediaSeries() {
+  const source = state.data.media.projects.find((item) => item.id === state.mediaId);
+  const originalDates = source.dates;
+  const dates = [];
+  for (let time = Date.parse(`${originalDates[0]}T00:00:00Z`), end = Date.parse(`${originalDates[originalDates.length - 1]}T00:00:00Z`); time <= end; time += 86400000) dates.push(new Date(time).toISOString().slice(0, 10));
+  const positions = new Map(originalDates.map((date, index) => [date, index]));
+  const align = (values) => Array.isArray(values) ? dates.map((date) => values[positions.get(date)] ?? null) : values;
+  const project = { ...source, dates, seo: align(source.seo), direct: align(source.direct), sections: (source.sections || []).map((section) => ({ ...section, seo: align(section.seo), direct: align(section.direct) })) };
+  const section = project.id === 'skillbox-media' ? state.mediaSection : 'all';
+  return { project, label: project.id === 'skillbox-media' ? section : project.name, ...mediaSeriesFor(project, section) };
 }
 
 // Ячейка «SEO к плану»: факт к базе за пересечение строки с выбранным периодом и плановыми днями.
 function mediaPlanCell(sectionName, dates, seoValues, rowFrom, rowTo, start, end, scale = null) {
-  if (state.mediaId !== 'skillbox-media' || !window.MediaPlan || !MediaPlan.ready()) return '<span class="plan-sub">—</span>';
+  if (!mediaPlanAllowed() || state.mediaId !== 'skillbox-media' || !window.MediaPlan || !MediaPlan.ready()) return '<span class="plan-sub">—</span>';
   if (!MediaPlan.has(sectionName)) return '<span class="plan-sub">нет плана</span>';
   const from = rowFrom > start ? rowFrom : start, to = rowTo < end ? rowTo : end;
+  if (sumComplete(rangeIndexes(dates, from, to).map((i) => seoValues[i])) === null) return '<span class="plan-sub">—</span>';
   const cmp = MediaPlan.compare(sectionName, dates, seoValues, from, to);
   if (!cmp) return '<span class="plan-sub">—</span>';
   return `<span class="plan-badge ${cmp.status.cls}" title="${cmp.status.label}: факт ${formatInt(cmp.fact)}, база ${formatInt(cmp.base)}, благоприятный ${formatInt(cmp.fav)} (${formatPeriod(cmp.from, cmp.to)})">${MediaPlan.signedPct(cmp.toBase)}</span>${MediaPlan.meter(cmp.fact, cmp.base, cmp.fav, true, scale)}`;
@@ -1030,18 +1160,19 @@ function renderMediaMonthly(dates, seoValues, directValues, start, end) {
   const groups = new Map();
   rangeIndexes(dates, start, end).forEach((index) => {
     const key = dates[index].slice(0, 7);
-    if (!groups.has(key)) groups.set(key, { seo: 0, direct: 0 });
-    groups.get(key).seo += seoValues[index] || 0;
-    groups.get(key).direct += directValues[index] || 0;
+    if (!groups.has(key)) groups.set(key, { seo: [], direct: [] });
+    groups.get(key).seo.push(seoValues[index]);
+    groups.get(key).direct.push(directValues[index]);
   });
-  const comparisons = state.mediaId === 'skillbox-media' && window.MediaPlan?.ready()
-    ? [...groups.keys()].map((key) => MediaPlan.compare(state.mediaSection, dates, seoValues, `${key}-01` > start ? `${key}-01` : start, `${key}-31` < end ? `${key}-31` : end)) : [];
+  const comparisons = mediaPlanAllowed() && state.mediaId === 'skillbox-media' && window.MediaPlan?.ready()
+    ? [...groups.entries()].map(([key, values]) => sumComplete(values.seo) === null ? null : MediaPlan.compare(state.mediaSection, dates, seoValues, `${key}-01` > start ? `${key}-01` : start, `${key}-31` < end ? `${key}-31` : end)) : [];
   const scale = mediaTableScale(body, comparisons);
   groups.forEach((values, key) => {
     const month = Number(key.slice(5, 7));
-    const total = values.seo + values.direct;
+    const seo = sumComplete(values.seo), direct = sumComplete(values.direct);
+    const total = seo !== null && direct !== null ? seo + direct : null;
     const row = document.createElement('tr');
-    [monthNames[month - 1], formatInt(values.seo), formatInt(values.direct), total ? pctf.format(values.seo / total) : '—'].forEach((value) => {
+    [`${monthNames[month - 1]} ${key.slice(0, 4)}`, formatNumber(seo), formatNumber(direct), total ? pctf.format(seo / total) : '—'].forEach((value) => {
       const cell = document.createElement('td'); cell.textContent = value; row.appendChild(cell);
     });
     const planCell = document.createElement('td');
@@ -1057,17 +1188,19 @@ function renderEditorialSummary(project, start, end) {
   if (project.id !== 'skillbox-media') { card.hidden = true; return; }
   card.hidden = false;
   const idx = rangeIndexes(project.dates, start, end);
-  const ranked = project.sections.map((section) => ({
-    name: section.name, seoSeries: section.seo,
-    seo: sum(idx.map((i) => section.seo[i])),
-    direct: sum(idx.map((i) => section.direct[i])),
-  })).sort((a, b) => (b.seo + b.direct) - (a.seo + a.direct));
+  const sections = state.mediaSection === 'Все /media/' ? project.sections : project.sections.filter((section) => section.name === state.mediaSection);
+  const ranked = sections.map((section) => {
+    const series = mediaSeriesFor(project, section.name);
+    return { name: section.name, seoSeries: series.seo,
+      seo: sumComplete(idx.map((i) => series.seo[i])),
+      direct: sumComplete(idx.map((i) => series.direct[i])) };
+  }).sort((a, b) => (b.seo ?? -1) - (a.seo ?? -1));
   const body = $('#editorial-summary'); body.innerHTML = '';
-  const comparisons = window.MediaPlan?.ready() ? ranked.map((s) => MediaPlan.compare(s.name, project.dates, s.seoSeries, start, end)) : [];
+  const comparisons = mediaPlanAllowed() && window.MediaPlan?.ready() ? ranked.map((s) => s.seo === null ? null : MediaPlan.compare(s.name, project.dates, s.seoSeries, start, end)) : [];
   const scale = mediaTableScale(body, comparisons);
   ranked.forEach((section) => {
     const row = document.createElement('tr');
-    [section.name, formatInt(section.seo), formatInt(section.direct)].forEach((value) => {
+    [section.name, formatNumber(section.seo), formatNumber(section.direct)].forEach((value) => {
       const cell = document.createElement('td'); cell.textContent = value; row.appendChild(cell);
     });
     const planCell = document.createElement('td');
@@ -1075,10 +1208,12 @@ function renderEditorialSummary(project, start, end) {
     row.appendChild(planCell);
     body.appendChild(row);
   });
-  $('#editorial-summary-note').textContent = `Итоги за ${formatPeriod(start, end)}, сортировка по SEO + Direct. «SEO к плану» — только дни периода с 01.10.2026, когда действует план.`;
+  $('#editorial-summary-note').textContent = `Итоги за ${formatPeriod(start, end)} с выбранными фильтрами, сортировка по поисковым визитам. Пропуск в периоде делает итог недоступным.${mediaPlanAllowed() ? ' Сравнение с планом — только для плановых дней.' : ' План для выбранного среза недоступен.'}`;
 }
 
 function renderMedia() {
+  renderMonthlyHistory();
+  window.DiscoverBridge?.sync({ view: state.view, project: state.mediaId, ready: Boolean(state.data) });
   const current = currentMediaSeries();
   const { project, label, seo, direct } = current;
   const requestedPeriod = [state.mediaFrom, state.mediaTo];
@@ -1087,30 +1222,58 @@ function renderMedia() {
   setDateInputs('media', project.dates, state.mediaFrom, state.mediaTo);
   $('#media-granularity').value = state.mediaGranularity;
   const idx = rangeIndexes(project.dates, state.mediaFrom, state.mediaTo);
-  const seoTotal = sum(idx.map((i) => seo[i]));
-  const directTotal = sum(idx.map((i) => direct[i]));
-  const total = seoTotal + directTotal;
+  const isArchive = archiveMode();
+  for (const id of ['media-archive-kpi-note', 'media-archive-chart-note', 'media-archive-monthly-note', 'media-archive-editorial-note']) {
+    const el = document.getElementById(id);
+    if (el) { el.hidden = !isArchive; el.textContent = isArchive ? ARCHIVE_SHORT : ''; }
+  }
+  const rangeButton = $('#media-archive-range');
+  if (rangeButton) {
+    rangeButton.hidden = !isArchive;
+    const rows = isArchive ? archivedCohortRows(state.data.mediaArchivedCohorts) : null;
+    rangeButton.disabled = !rows || ![...rows.values()].some((row) => row.section === state.mediaSection && row.type === state.mediaType && Number.isFinite(row[state.mediaSearch]));
+  }
+  const seoCoverage = mediaCoverage(idx.map((i) => seo[i]));
+  const directCoverage = mediaCoverage(idx.map((i) => direct[i]));
+  const seoTotal = isArchive && !seoCoverage.complete ? null : seoCoverage.value;
+  const directTotal = isArchive && !directCoverage.complete ? null : directCoverage.value;
+  const total = seoCoverage.complete && directCoverage.complete ? seoTotal + directTotal : null;
   const period = formatPeriod(state.mediaFrom, state.mediaTo);
-  const planSeries = project.id === 'skillbox-media' && window.MediaPlan && MediaPlan.ready() ? MediaPlan.alignTo(project.dates, state.mediaSection) : null;
-  const inPeriod = planSeries && idx.some((i) => planSeries.base[i] !== null);
+  const planSeries = mediaPlanAllowed() && project.id === 'skillbox-media' && window.MediaPlan && MediaPlan.ready() ? MediaPlan.alignTo(project.dates, state.mediaSection) : null;
+  if (planSeries) {
+    planSeries.base = planSeries.base.map((value, i) => Number.isFinite(seo[i]) ? value : null);
+    planSeries.favorable = planSeries.favorable.map((value, i) => Number.isFinite(seo[i]) ? value : null);
+  }
+  const inPeriod = planSeries && idx.some((i) => Number.isFinite(planSeries.base[i]));
   const chart = aggregateRange(project.dates, [
-    { name: 'SEO', values: seo, className: 'line-primary' },
-    { name: 'Прямой', values: direct, className: 'line-black' },
+    { name: 'SEO', values: seo, className: 'line-primary', requireComplete: true },
+    { name: 'Прямой', values: direct, className: 'line-black', requireComplete: true },
     ...(inPeriod ? [
       { name: 'План SEO: благоприятный', values: planSeries.favorable, className: 'line-plan-fav', swatch: 'fav', pointClass: 'point-fav', requireComplete: true, hideNull: true },
       { name: 'План SEO: база', values: planSeries.base, className: 'line-plan-base', swatch: 'base', requireComplete: true, hideNull: true },
     ] : []),
   ], state.mediaFrom, state.mediaTo, state.mediaGranularity);
+  const coverageCaption = (coverage) => coverage.value === null ? `${period} · Нет данных` : coverage.complete ? period : isArchive ? `${period} · Нет полного покрытия периода` : `${period} · Неполный итог: ${coverage.count} из ${coverage.total} дней`;
   $('#media-kpis').innerHTML = [
-    kpi('SEO-визиты', formatInt(seoTotal), period, true, sparkline(chart.series[0].values)),
-    kpi('Прямые визиты', formatInt(directTotal), period, false, sparkline(chart.series[1].values)),
-    kpi('SEO + Direct', formatInt(total), 'Всего в двух каналах'),
+    kpi('Поисковые визиты', formatNumber(seoTotal), coverageCaption(seoCoverage), true, seoCoverage.complete ? sparkline(chart.series[0].values) : ''),
+    kpi('Прямые визиты', formatNumber(directTotal), state.mediaSearch === 'all' ? coverageCaption(directCoverage) : 'Не входят в поисковый фильтр', false, directCoverage.complete ? sparkline(chart.series[1].values) : ''),
+    kpi('SEO + Direct', formatNumber(total), 'Всего в двух каналах'),
     kpi('Доля SEO', total ? pctf.format(seoTotal / total) : '—', 'В сумме SEO и Direct', false, total ? shareMeter(seoTotal / total) : ''),
   ].join('');
-  const selectionLabel = project.id === 'skillbox-media' ? `${project.name} · ${label}` : project.name;
-  $('#media-observation').innerHTML = `<span class="observation-label">Общая динамика · ${period}</span><h3>${selectionLabel}</h3><p>SEO и Direct показаны раздельно; сравнение с нормой доступно только за дни с планом. ${state.mediaGranularity === 'day' ? 'Пропуски не заменяются нулём.' : 'Крайние недели и месяцы могут быть неполными; план показываем только для полных корзин.'}</p>`;
+  const typeLabel = ({ all: 'Все материалы', news: 'Новости', articles: 'Статьи', glossary: 'Словарь' })[state.mediaType];
+  const searchLabel = ({ all: 'Все поисковые системы', yandex: 'Яндекс', google: 'Google' })[state.mediaSearch];
+  const selectionLabel = `${project.name}${project.id === 'skillbox-media' ? ` · ${label} · ${typeLabel}` : ''} · ${searchLabel}`;
+  const typeRecord = state.data.mediaBreakdown?.projects?.[project.id]?.sections?.[state.mediaSection]?.[state.mediaType];
+  const typeMissing = project.id === 'skillbox-media' && ['news', 'articles'].includes(state.mediaType) && !['all', 'direct', 'yandex', 'google'].some((key) => Array.isArray(typeRecord?.[key]) && typeRecord[key].some(Number.isFinite));
+  const availability = project.id === 'skillbox-media' && state.mediaType === 'glossary'
+    ? 'Данные по словарю недоступны: полный состав тега #словарь неизвестен. Раздел /media/glossary/ содержит другой список и не заменяет тег.'
+    : isArchive && !archivedCohortRows(state.data.mediaArchivedCohorts) ? 'Архивная выборка ещё не загружена или её формат не подтверждён.'
+    : !isArchive && typeMissing ? 'Данные по типу материала ещё не загружены или не содержат доступных значений для выбранной редакции.'
+    : isArchive && seoCoverage.value !== null && !seoCoverage.complete ? 'За выбранный период доступны не все дни. Для итога выберите покрытый период.'
+    : seoTotal === null ? 'Нет данных для выбранного среза и периода.' : !seoCoverage.complete ? 'Поисковый итог неполный: показана сумма только доступных дней.' : '';
+  $('#media-observation').innerHTML = `<span class="observation-label">Общая динамика · ${period}</span><h3>${selectionLabel}</h3><p>Поисковые и прямые визиты показаны раздельно. При выборе поисковика прямые визиты не входят в срез. Пропуски не заменяются нулём; неполные итоги KPI подписаны числом доступных дней. Доли и сравнение с планом требуют полного покрытия соответствующего периода. ${mediaPlanAllowed() ? 'План доступен только за плановые дни.' : 'План для выбранного типа или поисковика недоступен.'}</p><p>${isArchive ? ARCHIVE_NOTE : 'При наличии среза mediaBreakdown используются данные последней выгрузки Метрики; они могут отличаться от исходного исторического снимка. Если общий срез отсутствует целиком, используется исторический ряд.'}</p>${availability ? `<p>${availability}</p>` : ''}`;
   $('#media-chart-note').textContent = `${selectionLabel} · ${project.url} · ${period} · ${granularityLabel(state.mediaGranularity)}`;
-  const chartOptions = { width: window.innerWidth < 640 ? 360 : 1200, axisUnit: 'Визиты' };
+  const chartOptions = { width: window.innerWidth < 640 ? 360 : 1200, axisUnit: 'Визиты', emptyMessage: availability || undefined };
   if (inPeriod) {
     const [fav, base] = [chart.series[2].values, chart.series[3].values];
     chartOptions.band = { lower: base, upper: fav };
@@ -1134,6 +1297,10 @@ function setupMediaControls() {
   populateSelect($('#media-project'), projects, state.mediaId);
   const project = projects.find((item) => item.id === state.mediaId);
   const sectionControl = $('#media-section-control');
+  $('#media-type-control').hidden = project.id !== 'skillbox-media';
+  if (project.id !== 'skillbox-media') state.mediaType = 'all';
+  $('#media-type').value = state.mediaType;
+  $('#media-search').value = state.mediaSearch;
   if (project.id === 'skillbox-media') {
     sectionControl.hidden = false;
     const options = ['Все /media/', ...project.sections.map((item) => item.name)];
@@ -1168,6 +1335,8 @@ function loadUrlState() {
   if (state.data.leads.coreDirections.some((item) => item.name === leads.get('direction'))) state.direction = leads.get('direction');
   if (state.data.media.projects.some((item) => item.id === media.get('project'))) state.mediaId = media.get('project');
   if (media.get('section')) state.mediaSection = media.get('section');
+  if (['all', 'news', 'articles', 'glossary'].includes(media.get('type'))) state.mediaType = media.get('type');
+  if (['all', 'yandex', 'google'].includes(media.get('search'))) state.mediaSearch = media.get('search');
   if (/^(2026-1[0-2]|q4)$/.test(media.get('plan') || '')) state.planPeriod = media.get('plan');
   if (['cum', 'day', 'week'].includes(media.get('planView'))) state.planView = media.get('planView');
   if (grains.includes(leads.get('grain'))) state.leadGranularity = leads.get('grain');
@@ -1195,7 +1364,8 @@ function updateUrl() {
   params.set('view', state.view);
   if (state.view === 'media') {
     params.set('project', state.mediaId);
-    if (state.mediaId === 'skillbox-media') params.set('section', state.mediaSection);
+    if (state.mediaId === 'skillbox-media') { params.set('section', state.mediaSection); params.set('type', state.mediaType); }
+    params.set('search', state.mediaSearch);
     params.set('grain', state.mediaGranularity);
     params.set('from', state.mediaFrom);
     params.set('to', state.mediaTo);
@@ -1218,6 +1388,7 @@ function updateUrl() {
 function activateView(target, syncUrl = true) {
   if (syncUrl && target !== state.view) window.DashboardUrl?.navigate(target);
   state.view = target;
+  if (target !== 'media') window.DiscoverBridge?.sync({ view: target, project: state.mediaId, ready: Boolean(state.data) });
   if (state.data?.meta?.asOf) $('#as-of').textContent = `Данные по ${formatDate(state.data.meta.asOf)}`;
   const isMedia = ['media', 'updates', 'updates-all'].includes(target);
   const isLeads = ['leads', 'products-sf-cd', 'integrations'].includes(target);
@@ -1334,6 +1505,14 @@ async function init() {
     $('#direction-select').addEventListener('change', (event) => { state.direction = event.target.value; renderDirection(); updateUrl(); });
     $('#media-project').addEventListener('change', (event) => { state.mediaId = event.target.value; setupMediaControls(); renderMedia(); updateUrl(); });
     $('#media-section').addEventListener('change', (event) => { state.mediaSection = event.target.value; renderMedia(); updateUrl(); });
+    $('#media-type').addEventListener('change', (event) => { state.mediaType = event.target.value; renderMedia(); updateUrl(); });
+    $('#media-search').addEventListener('change', (event) => { state.mediaSearch = event.target.value; renderMedia(); updateUrl(); });
+    $('#media-archive-range').addEventListener('click', () => {
+      const rows = archiveMode() ? archivedCohortRows(state.data.mediaArchivedCohorts) : null;
+      if (!rows || ![...rows.values()].some((row) => row.section === state.mediaSection && row.type === state.mediaType && Number.isFinite(row[state.mediaSearch]))) return;
+      state.mediaFrom = ARCHIVE_START; state.mediaTo = ARCHIVE_END;
+      renderMedia(); updateUrl();
+    });
     bindChartControls('lead', 'leadGranularity', 'leadFrom', 'leadTo', renderLead);
     bindChartControls('direction', 'directionGranularity', 'directionFrom', 'directionTo', renderDirection);
     bindChartControls('media', 'mediaGranularity', 'mediaFrom', 'mediaTo', renderMedia);

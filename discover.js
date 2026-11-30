@@ -1,0 +1,163 @@
+/*
+ * Независимый интерфейс Google Discover, без сетевых вызовов.
+ * Подключение: <link rel="stylesheet" href="discover.css">,
+ * <script src="discover.js"></script>, затем
+ * DiscoverUI.mount(document.querySelector('[data-discover]'), {loadJSON, name: 'discover.json'}).
+ * mount возвращает {reload(), destroy()}; экземпляры независимы. loadJSON(name,
+ * {softFail:true}) возвращает Promise с объектом; ошибки показываются локально.
+ *
+ * Контракт входа: schema_version: '1.0'; source: {service, property, type,
+ * page_regex, data_state, start_date, end_date, timezone, devices, countries,
+ * aggregation}; daily: [{date:'YYYY-MM-DD', clicks, impressions,
+ * has_returned_data:boolean}]; page_daily: [{date, url, clicks, impressions}];
+ * coverage: {days:[{date, page_rows, page_requests, pagination_exhausted,
+ * page_sums:{clicks,impressions}, totals_match_page_sums:boolean|null}],
+ * all_totals_match:boolean|null, completeness_guaranteed:boolean, note?:string};
+ * generated_at_utc?:string. Это формат локального discover_gsc.py; ctr входа
+ * игнорируется. Сборщик указывает timezone='America/Los_Angeles' и
+ * data_state='final'; при отсутствии или несовпадении этих значений UI
+ * показывает предупреждение и фактические метаданные. Метрики конечные
+ * неотрицательные числа; даты в пределах source;
+ * одна строка daily на день, одна строка page_daily на пару день/URL.
+ * Отсутствующий день, has_returned_data:false и отсутствующая страница за день
+ * считаются неизвестными, не нулями. Страницы без строк не перечисляются.
+ */
+(function (global) {
+  'use strict';
+  const NS = 'http://www.w3.org/2000/svg';
+  const num = new Intl.NumberFormat('ru-RU', {maximumFractionDigits: 0});
+  const pct = new Intl.NumberFormat('ru-RU', {style:'percent', maximumFractionDigits: 2});
+  const text = (node, value) => { node.textContent = value; };
+  function day(s) {
+    if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+    const d = new Date(s + 'T00:00:00Z');
+    return Number.isFinite(d.getTime()) && d.toISOString().slice(0,10) === s;
+  }
+  const metric = n => typeof n === 'number' && Number.isFinite(n) && n >= 0;
+  const matchValue = v => v === null || typeof v === 'boolean';
+  function validate(data) {
+    if (!data || data.schema_version !== '1.0' || !data.source || !Array.isArray(data.daily) || !Array.isArray(data.page_daily) || !data.coverage || !Array.isArray(data.coverage.days) || !matchValue(data.coverage.all_totals_match) || typeof data.coverage.completeness_guaranteed !== 'boolean') throw Error('Некорректный формат данных.');
+    const s = data.source;
+    if (!day(s.start_date) || !day(s.end_date) || s.start_date > s.end_date || s.type !== 'discover') throw Error('Некорректный период или тип отчёта.');
+    const dates = new Set(), pairs = new Set(), coverage = new Set();
+    const inRange = d => day(d) && d >= s.start_date && d <= s.end_date;
+    for (const r of data.daily) {
+      if (!r || !inRange(r.date) || dates.has(r.date) || typeof r.has_returned_data !== 'boolean' || (r.has_returned_data ? !metric(r.clicks) || !metric(r.impressions) : r.clicks !== null || r.impressions !== null)) throw Error('Некорректные дневные данные.');
+      dates.add(r.date);
+    }
+    for (const r of data.page_daily) {
+      const key = r && JSON.stringify([r.date,r.url]);
+      if (!r || !inRange(r.date) || typeof r.url !== 'string' || !r.url || pairs.has(key) || !metric(r.clicks) || !metric(r.impressions)) throw Error('Некорректные данные страниц.');
+      pairs.add(key);
+    }
+    for (const r of data.coverage.days) {
+      if (!r || !inRange(r.date) || coverage.has(r.date) || !matchValue(r.totals_match_page_sums) || typeof r.pagination_exhausted !== 'boolean' || !Number.isSafeInteger(r.page_rows) || r.page_rows < 0 || !Number.isSafeInteger(r.page_requests) || r.page_requests < 0 || !r.page_sums || !metric(r.page_sums.clicks) || !metric(r.page_sums.impressions)) throw Error('Некорректные данные покрытия.');
+      coverage.add(r.date);
+    }
+    return data;
+  }
+  function datesBetween(from,to) {
+    const out=[]; let d=new Date(from+'T00:00:00Z');
+    while (d.toISOString().slice(0,10) <= to) { out.push(d.toISOString().slice(0,10)); d.setUTCDate(d.getUTCDate()+1); }
+    return out;
+  }
+  function bucket(date, granularity) {
+    if (granularity === 'day') return date;
+    if (granularity === 'month') return date.slice(0,7)+'-01';
+    const d=new Date(date+'T00:00:00Z'); d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7); return d.toISOString().slice(0,10);
+  }
+  function safeURL(raw) {
+    try { const u=new URL(raw); return (u.protocol === 'https:' || u.protocol === 'http:') && !u.username && !u.password ? u.href : null; } catch (_) { return null; }
+  }
+  function mount(root, options) {
+    if (!root || !options || typeof options.loadJSON !== 'function') throw new TypeError('Нужны контейнер и функция loadJSON.');
+    const name=options.name || 'discover.json'; let data=null, disposed=false, request=0;
+    root.innerHTML = '<header><h2>Google Discover</h2><p class="d-intro">Клики, показы и страницы по данным Search Console</p></header><div class="d-status" role="status" aria-live="polite"></div><div class="d-content" hidden><div class="d-panel d-controls"><label>С даты<input type="date" data-field="from"></label><label>По дату<input type="date" data-field="to"></label><label>Детализация<select data-field="granularity"><option value="day">По дням</option><option value="week">По неделям</option><option value="month">По месяцам</option></select></label><label>Страница<select data-field="page"><option value="">Все страницы</option></select></label></div><div class="d-kpis" aria-live="polite"><div class="d-kpi"><span>Клики</span><strong data-kpi="clicks"></strong></div><div class="d-kpi"><span>Показы</span><strong data-kpi="impressions"></strong></div><div class="d-kpi"><span>CTR</span><strong data-kpi="ctr"></strong></div></div><div class="d-panel"><h3>Динамика кликов</h3><p class="d-note" data-chart-note></p><svg class="d-chart" viewBox="0 0 800 240" role="img" aria-label="График кликов по выбранному периоду"></svg><p class="d-caption" data-chart-caption></p></div><div class="d-panel"><div class="d-table-head"><div><h3>Страницы</h3><p class="d-note">Сумма доступных строк за период; поиск применяется только к таблице.</p></div><label>Поиск по URL<input type="search" data-field="search" placeholder="Адрес страницы"></label></div><div class="d-table-wrap"><table><thead><tr><th scope="col">Страница</th><th scope="col">Клики</th><th scope="col">Показы</th><th scope="col">CTR</th></tr></thead><tbody></tbody></table></div><p class="d-note" data-table-note></p></div><details class="d-panel"><summary>Методика и ограничения</summary><p data-method></p><p>CTR = клики / показы; при нулевых показах не рассчитывается. Недели начинаются в понедельник, месяцы - с первого числа; крайние интервалы могут быть неполными. Период включительный. График и показатели используют итоговые дневные строки или строки выбранной страницы. Таблица суммирует только возвращённые строки страниц.</p><p>Отсутствующие дни и страницы не заменяются нулями. Итоги и точки с пропусками показывают только доступную часть данных. Google может не вернуть часть строк; совпадение сумм и исчерпанная пагинация не гарантируют полноту. Пустой ответ может означать отсутствие данных или порог отчётности.</p></details></div>';
+    const q=s=>root.querySelector(s), field=n=>q('[data-field="'+n+'"]');
+    const status=q('.d-status'), content=q('.d-content'), tbody=q('tbody');
+    q('details').insertAdjacentHTML('beforebegin', '<section class="d-panel"><h3>Покрытие выгрузки</h3><p class="d-note" data-coverage-summary></p><p class="d-note" data-coverage-source></p><details><summary>Сверка по дням</summary><div class="d-table-wrap"><table><thead><tr><th scope="col">Дата</th><th scope="col">Строк страниц</th><th scope="col">Запросов страниц</th><th scope="col">Пагинация завершена</th><th scope="col">Клики страниц</th><th scope="col">Показы страниц</th><th scope="col">Сверка с итогом</th></tr></thead><tbody data-coverage-body></tbody></table></div></details></section>');
+    const controls=q('.d-controls');
+    controls.insertAdjacentHTML('beforeend', '<label>Метрика графика<select data-field="metric"><option value="clicks">Клики</option><option value="impressions">Показы</option></select></label>');
+    const results=document.createElement('div'); results.className='d-results';
+    while (controls.nextSibling) results.append(controls.nextSibling);
+    content.append(results);
+    const chart=q('svg'), chartPanel=chart.closest('.d-panel'), chartTitle=chartPanel.querySelector('h3');
+    chart.insertAdjacentHTML('beforebegin', '<p class="d-scroll-hint">На узком экране график можно прокручивать по горизонтали.</p>');
+    const chartWrap=document.createElement('div'); chartWrap.className='d-chart-wrap'; chartWrap.tabIndex=0;
+    chartWrap.setAttribute('role','region'); chartWrap.setAttribute('aria-label','График: горизонтальная прокрутка');
+    chart.parentNode.insertBefore(chartWrap,chart); chartWrap.append(chart);
+    q('.d-table-head .d-note').textContent += ' На узком экране таблицу можно прокручивать по горизонтали.';
+    const coverageSummary=q('[data-coverage-body]').closest('details').querySelector('summary');
+    coverageSummary.insertAdjacentHTML('afterend', '<p class="d-scroll-hint">На узком экране таблицу можно прокручивать по горизонтали.</p>');
+    root.querySelectorAll('.d-table-wrap').forEach((wrap) => { wrap.tabIndex=0; wrap.setAttribute('role','region'); wrap.setAttribute('aria-label','Таблица: горизонтальная прокрутка'); });
+    function render() {
+      if (!data) return;
+      const from=field('from').value, to=field('to').value, page=field('page').value;
+      if (!day(from) || !day(to) || from > to || from < data.source.start_date || to > data.source.end_date) {
+        results.hidden=true; text(status,'Укажите корректный период в пределах доступных дат.'); status.hidden=false; status.className='d-status d-warning'; return;
+      }
+      results.hidden=false;
+      const days=datesBetween(from,to), daily=new Map(data.daily.map(r=>[r.date,r]));
+      const pageRows=data.page_daily.filter(r=>r.date>=from && r.date<=to);
+      const selected=new Map(pageRows.filter(r=>r.url===page).map(r=>[r.date,r]));
+      const covered=new Map(data.coverage.days.map(r=>[r.date,r]));
+      const values=days.map(d=> { const r=page ? selected.get(d) : daily.get(d); return r && (page || r.has_returned_data) ? r : null; });
+      const missing=values.filter(v=>!v).length, available=values.length-missing;
+      const unmatched=days.filter(d=>covered.get(d)?.totals_match_page_sums === false).length;
+      const unchecked=days.filter(d=>!covered.has(d) || covered.get(d).totals_match_page_sums === null).length;
+      const warnings=[];
+      if (data.source.timezone !== 'America/Los_Angeles' || data.source.data_state !== 'final') warnings.push('Метаданные не соответствуют контракту сборщика: ожидаются часовой пояс America/Los_Angeles и состояние final. Проверьте методику и источник данных.');
+      if (!available) warnings.push('Нет доступных данных для выбранного периода и страницы.');
+      else if (missing) warnings.push('Дней без данных: '+missing+'. Показана доступная часть.');
+      if (unchecked) warnings.push('Дней без сверки сумм страниц: '+unchecked+'.');
+      if (unmatched) warnings.push('Дней с расхождением сумм страниц: '+unmatched+'.');
+      const incompletePagination=days.filter(d=>covered.has(d) && !covered.get(d).pagination_exhausted).length;
+      if (incompletePagination) warnings.push('Дней с незавершённой пагинацией: '+incompletePagination+'.');
+      const checked=days.length-unchecked;
+      text(q('[data-coverage-summary]'),'За выбранный период: сверено '+checked+' из '+days.length+' дней; без сверки: '+unchecked+'; с расхождением: '+unmatched+'; пагинация не завершена: '+incompletePagination+'. Сверка относится ко всем страницам, независимо от фильтра страницы.');
+      const c=data.coverage;
+      const overall=c.all_totals_match === true ? 'суммы совпадают' : c.all_totals_match === false ? 'есть расхождения сумм' : 'сверка не завершена';
+      text(q('[data-coverage-source]'),'Вся выгрузка: '+overall+'; полнота '+(c.completeness_guaranteed?'заявлена':'не гарантирована')+'.'+(data.generated_at_utc?' Выгрузка сформирована: '+data.generated_at_utc+'.':'')+(typeof c.note==='string' && c.note?' Примечание источника: '+c.note:''));
+      const coverageBody=q('[data-coverage-body]'); coverageBody.replaceChildren();
+      days.forEach(d=>{const r=covered.get(d), tr=document.createElement('tr'); const cells=r?[d,num.format(r.page_rows),num.format(r.page_requests),r.pagination_exhausted?'Да':'Нет',num.format(r.page_sums.clicks),num.format(r.page_sums.impressions),r.totals_match_page_sums === true?'Совпадает':r.totals_match_page_sums === false?'Расхождение':'Нет сверки']:[d,'—','—','—','—','—','Нет данных']; cells.forEach(v=>{const td=document.createElement('td');text(td,v);tr.append(td);});coverageBody.append(tr);});
+      if (data.coverage.completeness_guaranteed !== true) warnings.push('Полнота данных Google не гарантирована.');
+      text(status,warnings.join(' ')); status.hidden=!warnings.length; status.className='d-status d-warning';
+      const clicks=values.reduce((s,r)=>s+(r?r.clicks:0),0), impressions=values.reduce((s,r)=>s+(r?r.impressions:0),0);
+      text(q('[data-kpi="clicks"]'),available?num.format(clicks):'—'); text(q('[data-kpi="impressions"]'),available?num.format(impressions):'—'); text(q('[data-kpi="ctr"]'),available && impressions?pct.format(clicks/impressions):'—');
+      const metricName=field('metric').value === 'impressions' ? 'impressions' : 'clicks';
+      const metricLabel=metricName === 'clicks' ? 'кликов' : 'показов';
+      text(chartTitle,'Динамика '+metricLabel); chart.setAttribute('aria-label','График '+metricLabel+' по выбранному периоду');
+      const groups=new Map(); days.forEach((d,i)=>{const k=bucket(d,field('granularity').value); if(!groups.has(k)) groups.set(k,{sum:0,known:0,missing:0}); const g=groups.get(k); if(values[i]) {g.sum+=values[i][metricName];g.known++;} else g.missing++;});
+      const points=[...groups].map(([date,g])=>({date,...g})); draw(points,metricLabel);
+      text(q('[data-chart-note]'),page?'Выбрана страница. Дни без её строки считаются неизвестными.':'Все страницы: дневные итоги источника.');
+      text(q('[data-chart-caption]'),'На графике: сумма '+metricLabel+'. Неполные интервалы отмечены кружком; интервалы без данных разрывают линию. Доступные значения: '+available+' из '+days.length+' дней.');
+      const pages=new Map(); pageRows.forEach(r=>{if(page && r.url!==page)return; if(!pages.has(r.url))pages.set(r.url,{clicks:0,impressions:0});const v=pages.get(r.url);v.clicks+=r.clicks;v.impressions+=r.impressions;});
+      const search=field('search').value.trim().toLocaleLowerCase('ru');
+      const entries=[...pages].filter(([url])=>url.toLocaleLowerCase('ru').includes(search)).sort((a,b)=>b[1].clicks-a[1].clicks || a[0].localeCompare(b[0]));
+      tbody.replaceChildren(); entries.forEach(([url,v])=>{const tr=document.createElement('tr'), first=document.createElement('td'), href=safeURL(url); if(href){const a=document.createElement('a');a.href=href;a.target='_blank';a.rel='noopener noreferrer';text(a,url);first.append(a);}else text(first,url);tr.append(first);[num.format(v.clicks),num.format(v.impressions),v.impressions?pct.format(v.clicks/v.impressions):'—'].forEach(t=>{const td=document.createElement('td');text(td,t);tr.append(td);});tbody.append(tr);});
+      text(q('[data-table-note]'),entries.length?'Страниц: '+num.format(entries.length)+'. Данные по страницам могут быть неполными.':'По выбранным условиям строк страниц нет.');
+    }
+    function draw(points, metricLabel) {
+      const svg=q('svg'); svg.replaceChildren(); const W=800,H=240,left=48,right=12,top=12,bottom=36, max=Math.max(1,...points.map(p=>p.sum));
+      function el(tag,attrs,t){const n=document.createElementNS(NS,tag);Object.entries(attrs).forEach(([k,v])=>n.setAttribute(k,v));if(t!==undefined)text(n,t);svg.append(n);return n;}
+      [0,.5,1].forEach(f=>{const y=top+(H-top-bottom)*(1-f);el('line',{x1:left,y1:y,x2:W-right,y2:y,stroke:'#e3e2eb'});el('text',{x:left-6,y:y+4,'text-anchor':'end'},num.format(max*f));});
+      let path=''; points.forEach((p,i)=>{if(!p.known){path+=' ';return;}const x=points.length===1?(left+W-right)/2:left+i*(W-left-right)/(points.length-1),y=top+(H-top-bottom)*(1-p.sum/max);path+=(path && !path.endsWith(' ') ? ' L':' M')+x+','+y;});
+      el('path',{d:path,fill:'none',stroke:'#6d45e8','stroke-width':'2'});
+      points.forEach((p,i)=>{if(!p.known)return;const x=points.length===1?(left+W-right)/2:left+i*(W-left-right)/(points.length-1),y=top+(H-top-bottom)*(1-p.sum/max);const c=el('circle',{cx:x,cy:y,r:p.missing?4:2,fill:p.missing?'#fff':'#6d45e8',stroke:'#6d45e8'});const title=document.createElementNS(NS,'title');text(title,p.date+' · '+(metricLabel === 'кликов' ? 'Клики' : 'Показы')+': '+num.format(p.sum)+(p.missing?' (неполный интервал)':''));c.append(title);});
+      if(points.length){el('text',{x:left,y:H-8},points[0].date);if(points.length>1)el('text',{x:W-right,y:H-8,'text-anchor':'end'},points[points.length-1].date);}
+    }
+    async function reload() {
+      const id=++request; data=null;content.hidden=true;status.hidden=false;status.className='d-status';text(status,'Загрузка данных...');
+      try { const result=validate(await options.loadJSON(name,{softFail:true})); if(disposed || id!==request)return;data=result;
+        const s=data.source; for(const f of [field('from'),field('to')]){f.min=s.start_date;f.max=s.end_date;}field('from').value=s.start_date;field('to').value=s.end_date;
+        const select=field('page');select.replaceChildren(new Option('Все страницы',''));[...new Set(data.page_daily.map(r=>r.url))].sort().forEach(url=>select.add(new Option(url,url)));
+        const metaValue=v=>typeof v==='string' && v.trim() ? v : 'не указано';
+        text(q('[data-method]'),'Источник: '+[s.service,s.property,s.type,s.aggregation].filter(v=>typeof v==='string').join(' · ')+'. Часовой пояс входных данных: '+metaValue(s.timezone)+'; состояние данных: '+metaValue(s.data_state)+'. Период источника: '+s.start_date+' - '+s.end_date+'. Устройства: '+String(s.devices || 'не указано')+'; страны: '+String(s.countries || 'не указано')+'. Фильтр страниц: '+String(s.page_regex || 'не указан')+'. Сборщик discover_gsc.py запрашивает отдельные итоговые и постраничные данные за каждый день; завершение пагинации и сверка сумм не подтверждают полноту ответа Google. Отсутствие итоговой строки (has_returned_data=false) не означает подтверждённый ноль; сверка за такой день недоступна.');
+        content.hidden=false;render();
+      } catch (_) {if(disposed || id!==request)return;text(status,'Не удалось загрузить или прочитать данные Discover. Проверьте доступ и формат. ');const b=document.createElement('button');b.type='button';text(b,'Повторить');b.addEventListener('click',reload,{once:true});status.append(b);}
+    }
+    const onChange=()=>render(); root.addEventListener('input',onChange);root.addEventListener('change',onChange);reload();
+    return {reload,destroy(){disposed=true;request++;root.removeEventListener('input',onChange);root.removeEventListener('change',onChange);root.replaceChildren();}};
+  }
+  global.DiscoverUI={mount};
+})(window);

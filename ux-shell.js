@@ -34,7 +34,7 @@
 
   const URL_KEYS = {
     leads: ['lead', 'page', 'grain', 'from', 'to', 'direction', 'directionGrain', 'directionFrom', 'directionTo'],
-    media: ['project', 'section', 'grain', 'from', 'to', 'plan', 'planView'],
+    media: ['project', 'section', 'type', 'search', 'grain', 'from', 'to', 'plan', 'planView'],
     updates: ['month', 'article', 'q', 'window', 'grain', 'tail', 'from', 'to', 'focusEvent', 'sort', 'dir', 'page'],
     'updates-all': ['month', 'section', 'article', 'q', 'status', 'window', 'grain', 'from', 'to', 'sort', 'dir', 'page', 'event'],
     experiment: ['brand', 'product', 'metric', 'grain', 'win', 'from', 'to'],

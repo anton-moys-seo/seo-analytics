@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="media-plan.css?v=20261122-r1">
   <link rel="stylesheet" href="narrative.css?v=20261122-r1">
   <link rel="stylesheet" href="round3.css?v=20261122-r1">
-  <style>.nested-tab-link{align-self:center;color:var(--text);font-weight:500;text-decoration:none;padding:var(--space-3) var(--space-2)}.nested-tab-link:hover{text-decoration:underline;text-underline-offset:5px}</style>
+  <style>.nested-tab-link{align-self:center;color:var(--text);font-weight:500;text-decoration:none;padding:var(--space-3) var(--space-2)}.nested-tab-link:hover{text-decoration:underline;text-underline-offset:5px}.monthly-history-card .plan-method{color:#000000}</style>
 </head>
 <body>
   <header class="site-header">
@@ -294,7 +294,7 @@
           <div>
             <p class="eyebrow">План SEO-трафика · октябрь–декабрь 2026</p>
             <h3 id="plan-heading">Как идём относительно плана</h3>
-            <p>Норма — коридор между базой и благоприятным сценарием. Цель — факт выше благоприятного.</p>
+            <p>Норма — коридор между базой и благоприятным сценарием. Цель — факт выше благоприятного. Медиаплан сравнивает SEO всех типов материалов и всех поисковых систем выбранной редакции; фильтры типа и поисковика общей динамики на него не влияют.</p>
           </div>
           <div class="plan-legend" aria-label="Статусы">
             <span class="plan-badge plan-top">Выше плана</span>
@@ -346,6 +346,7 @@
       </article>
 
       <div id="media-observation" class="observation section-observation" aria-live="polite"></div>
+      <p id="media-archive-kpi-note" class="plan-method" style="color:#000000" hidden></p>
       <div id="media-kpis" class="kpi-grid" aria-live="polite"></div>
 
       <article class="chart-card media-chart-card">
@@ -357,10 +358,14 @@
           <div class="controls-row chart-controls">
             <label class="select-control project-control"><span>Медиапроект</span><select id="media-project"></select></label>
             <label id="media-section-control" class="select-control project-control"><span>Редакция</span><select id="media-section"></select></label>
+            <label id="media-type-control" class="select-control project-control"><span>Тип материала</span><select id="media-type"><option value="all">Все</option><option value="news">Новости</option><option value="articles">Статьи</option><option value="glossary">Словарь</option></select></label>
+            <label class="select-control project-control"><span>Поисковая система</span><select id="media-search"><option value="all">Все поисковые системы</option><option value="yandex">Яндекс</option><option value="google">Google</option></select></label>
             <label class="select-control grain-control"><span>Детализация</span><select id="media-granularity"><option value="day">По дням</option><option value="week">По неделям</option><option value="month">По месяцам</option></select></label>
             <label class="date-control"><span>Дата с</span><input id="media-date-from" type="date"></label>
             <label class="date-control"><span>Дата по</span><input id="media-date-to" type="date"></label>
+            <button id="media-archive-range" class="observation-check" type="button" hidden>Показать доступный период</button>
           </div>
+          <p>Доступность срезов зависит от загруженных данных. «Словарь» пока недоступен: состав материалов не подтверждён. Подробности в методологии ниже.</p>
         </div>
         <div class="card-heading media-chart-heading">
           <div class="chart-copy">
@@ -373,12 +378,31 @@
             <span id="media-plan-legend" hidden><i class="legend-band"></i>План SEO: база — благоприятный</span>
           </div>
         </div>
+        <p id="media-archive-chart-note" class="plan-method" style="color:#000000" hidden></p>
         <div id="media-chart" class="chart" role="group" aria-label="График SEO и прямых визитов"></div>
+      </article>
+
+      <article class="table-card monthly-history-card" aria-labelledby="media-history-heading">
+        <div class="card-heading"><div><h3 id="media-history-heading">Месячная история архивной когорты</h3></div></div>
+        <p class="plan-method">Январь–октябрь 2026: частичная архивная выборка, не все материалы и не нижняя граница. Не сравнивайте и не складывайте с рядом за 19–25 ноября.</p>
+        <details class="plan-method">
+          <summary>Методика</summary>
+          <p class="plan-method">Частичный реестр URL по снимкам с 18 по 26 ноября 2026 года; дата выгрузки — 18 ноября 2026 года. Поисковые визиты для адресов, начинающихся с https://skillbox.ru/media/: источник — органический поиск, измерение поисковой системы engineRoot, атрибуция — кросс-девайсный последний значимый источник. Периоды: январь–октябрь 2026. Europe/Moscow указана по настройкам счётчика; в историческом запросе и ответе часовой пояс явно не фиксировался. Эта выборка отличается от ряда за 19–25 ноября 2026 года: не складывайте и не сравнивайте их напрямую. Реестр неполный: он не представляет полный текущий тип материалов и не является его нижней границей. Метки относятся к разным архивным снимкам и могли измениться.</p>
+          <p class="plan-method">Редакции месячной таблицы определяются по совпадению пути startURL, а не по CMS-рубрикам. Редакция «Глоссарий» означает путь /media/glossary/ и не является недоступным типом материала #словарь. Ноль в семидневной или месячной когорте допустим только для подтверждённого среза с валидным покрытием; он не означает ноль для полного типа материалов.</p>
+        </details>
+        <p id="media-history-status" role="status" aria-live="polite"></p>
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Месячная история архивной когорты">
+          <table aria-describedby="media-history-status">
+            <caption>Поисковые визиты архивной когорты по месяцам</caption>
+            <thead><tr><th scope="col">Месяц</th><th scope="col">Визиты</th></tr></thead>
+            <tbody id="media-history-body"></tbody>
+          </table>
+        </div>
       </article>
 
       <div class="split-grid">
         <article class="table-card">
-          <div class="card-heading"><div><h3>По месяцам</h3><p id="media-monthly-note">За выбранный период.</p></div></div>
+          <div class="card-heading"><div><h3>По месяцам</h3><p id="media-monthly-note">За выбранный период.</p><p id="media-archive-monthly-note" class="plan-method" style="color:#000000" hidden></p></div></div>
           <div class="table-wrap compact" tabindex="0" role="region" aria-label="Таблица, прокрутка">
             <table>
               <thead><tr><th>Месяц</th><th>SEO</th><th>Прямой</th><th>Доля SEO</th><th title="Факт SEO к базе за дни с планом; цвет — статус коридора">К базе</th></tr></thead>
@@ -387,7 +411,7 @@
           </div>
         </article>
         <article id="editorial-card" class="table-card">
-          <div class="card-heading"><div><h3>Редакции Skillbox Media</h3><p id="editorial-summary-note">Итоги за выбранный период.</p></div></div>
+          <div class="card-heading"><div><h3>Редакции Skillbox Media</h3><p id="editorial-summary-note">Итоги за выбранный период.</p><p id="media-archive-editorial-note" class="plan-method" style="color:#000000" hidden></p></div></div>
           <div class="table-wrap compact editorial-table" tabindex="0" role="region" aria-label="Таблица, прокрутка">
             <table>
               <thead><tr><th>Редакция</th><th>SEO</th><th>Прямой</th><th title="Факт SEO к базе за дни с планом; цвет — статус коридора">К базе</th></tr></thead>
@@ -396,6 +420,13 @@
           </div>
         </article>
       </div>
+      <section id="discover-block" class="chart-card" hidden aria-label="Google Discover Skillbox Media">
+        <p><strong>Skillbox Media · Google Discover</strong></p>
+        <p>Отдельный отчёт Search Console. Период и фильтры Discover не зависят от общей динамики выше.</p>
+        <div id="discover-integration-status" role="status" aria-live="polite"></div>
+        <div id="discover-root" class="discover"></div>
+      </section>
+      <details class="plan-method"><summary>Методология фильтров</summary><p>Редакция и тип материала задают пересечение. Классификация типов и дата её актуальности зависят от источника загруженного набора; сам интерфейс не подтверждает способ классификации. Если источник использует текущие теги, изменение тегов может изменить исторический срез. «Все» включает остальные страницы, в том числе страницы без выбранных типов; сумма типов не обязана совпадать с итогом.</p><p>Срез «Словарь» пока недоступен: тег подтверждён на отдельном материале, но страница topic/dictionary пуста и полный состав тега неизвестен. /media/glossary/ содержит другой список, который пересекается со статьями; этот путь не используется как замена словарю. Для вывода среза нужны подтверждённая классификация и данные.</p><p>Поисковый фильтр относится только к SEO-визитам; прямые визиты не являются поисковыми. Если дата отсутствует, это пропуск, а не ноль. KPI показывает сумму доступных дней с пометкой неполного итога и числом дней; месячные итоги с пропусками, доли и сравнение с планом за неполный период не рассчитываются. План относится только к общему SEO без фильтра по типу и поисковику. Поисковые системы для общего среза показываются по набору mediaBreakdown; новости и статьи — по отдельной частичной архивной выборке mediaArchivedCohorts.</p></details>
     </section>
 
 
@@ -478,7 +509,7 @@
           <label class="upa-field"><span>Графики по</span><input id="upa-to" type="date"></label>
           <label class="upa-field"><span>Детализация</span><select id="upa-grain"><option value="day">По дням</option><option value="week">По неделям</option><option value="month">По месяцам</option></select></label>
         </div>
-        <div class="upa-actions"><button id="upa-full-range" class="upa-button" type="button">Весь период с 01.06.2025</button><p id="upa-period-note" class="upa-help"></p></div>
+        <div class="upa-actions"><button id="upa-full-range" class="upa-button" type="button">Весь период с 1 июня 2025 года</button><p id="upa-period-note" class="upa-help"></p></div>
         <article id="upa-traffic-card" class="chart-card">
           <div class="card-heading"><div><h3>SEO-трафик статей</h3><p>Полная история выбранных URL. Пунктир — точные даты обновления.</p></div></div>
           <div class="upa-legend" aria-label="Легенда трафика"><span><i></i>SEO-визиты</span><span><i class="upa-marker"></i>Дата обновления</span></div>
@@ -528,7 +559,7 @@
     <section id="experiment" class="dashboard-section" aria-labelledby="experiment-heading">
       <div class="section-heading">
         <div>
-          <p class="eyebrow">Только SEO · Skillfactory · Contented · Kids · история с 01.06.2026</p>
+          <p class="eyebrow">Только SEO · Skillfactory · Contented · Kids · история с 1 июня 2026 года</p>
           <h2 id="experiment-heading">Эксперимент: вайбкодинг</h2>
         </div>
       </div>
@@ -632,7 +663,7 @@
     <span>Skillbox Analytics</span>
     <span>Power BI · Яндекс Метрика</span>
   </footer>
-  <script src="ux-shell.js?v=20261126-1" defer></script>
+  <script src="ux-shell.js?v=media-filters-1" defer></script>
   <script src="experiment.js?v=20261122-r1" defer></script>
   <script src="xlsx-export.js?v=20261002-1" defer></script>
   <script src="updates.js?v=20261122-r1" defer></script>
@@ -640,8 +671,9 @@
   <script src="products_model.js?v=20261102-2" defer></script>
   <script src="products-sf-cd.js?v=20261122-r1" defer></script>
   <script src="integrations.js?v=20261126-3" defer></script>
-  <script src="media-plan.js?v=20261122-r1" defer></script>
-  <script src="app.js?v=20261126-3" defer></script>
-  <script src="round3.js?v=20261122-r1" defer></script>
+  <script src="media-plan.js?v=archive-cohort-1" defer></script>
+  <script src="discover-integration.js?v=1402758d3a8f" defer></script>
+  <script src="app.js?v=glossary-evidence-1" defer></script>
+  <script src="round3.js?v=media-breakdown-2" defer></script>
 </body>
 </html>
