@@ -4,8 +4,8 @@
   let visible = false, instance = null, pending = null, assetsReady = false;
   let styleRequest = null, scriptRequest = null;
   // Первые 12 символов SHA-256 содержимого; обновлять вместе с каждым файлом.
-  const DISCOVER_STYLE_VERSION = '8151649a020c';
-  const DISCOVER_SCRIPT_VERSION = '46ad60e61676';
+  const DISCOVER_STYLE_VERSION = '08d834dfabfd';
+  const DISCOVER_SCRIPT_VERSION = '65970ece25fa';
 
   function asset(tag, url) {
     return new Promise((resolve, reject) => {

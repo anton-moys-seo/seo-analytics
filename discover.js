@@ -69,6 +69,25 @@
   function safeURL(raw) {
     try { const u=new URL(raw); return (u.protocol === 'https:' || u.protocol === 'http:') && !u.username && !u.password ? u.href : null; } catch (_) { return null; }
   }
+  // Pure helpers shared by the UI and tests. Dates are filtered before tableRows.
+  function tableRows(pageRows, page, search) {
+    const pages=new Map(); pageRows.forEach(r=>{if(page && r.url!==page)return; if(!pages.has(r.url))pages.set(r.url,{clicks:0,impressions:0});const v=pages.get(r.url);v.clicks+=r.clicks;v.impressions+=r.impressions;});
+    const query=(search || '').trim().toLocaleLowerCase('ru');
+    return [...pages].filter(([url])=>url.toLocaleLowerCase('ru').includes(query)).sort((a,b)=>b[1].clicks-a[1].clicks || a[0].localeCompare(b[0]));
+  }
+  function paginate(entries, page, pageSize) {
+    const size=pageSize === 'all' ? Math.max(entries.length,1) : Number(pageSize);
+    if (!Number.isSafeInteger(size) || size < 1) throw new RangeError('Invalid page size');
+    const pageCount=Math.max(1,Math.ceil(entries.length/size));
+    const currentPage=Math.max(1,Math.min(Number.isSafeInteger(page) ? page : 1,pageCount));
+    const start=(currentPage-1)*size, end=Math.min(start+size,entries.length);
+    return {currentPage,pageCount,start,end,entries:entries.slice(start,end)};
+  }
+  function exportRows(entries, from, to) { return entries.map(([url,v])=>[url,v.clicks,v.impressions,v.impressions ? v.clicks/v.impressions : null,from,to]); }
+  function csv(rows) {
+    const cell=value=>{let s=value == null ? '' : (typeof value === 'number' && Number.isFinite(value) ? String(value).replace('.', ',') : String(value)); if(typeof value === 'string' && /^[\s\x00-\x1f]*[=+@\-\t\r]/.test(s)) s="'"+s; return '"'+s.replace(/"/g,'""')+'"';};
+    return '\ufeff'+rows.map(row=>row.map(cell).join(';')).join('\r\n');
+  }
   function mount(root, options) {
     if (!root || !options || typeof options.loadJSON !== 'function') throw new TypeError('Нужны контейнер и функция loadJSON.');
     const name=options.name || 'discover.json'; let data=null, disposed=false, request=0;
@@ -76,6 +95,8 @@
     const q=s=>root.querySelector(s), field=n=>q('[data-field="'+n+'"]');
     const status=q('.d-status'), content=q('.d-content'), tbody=q('tbody');
     q('details').insertAdjacentHTML('beforebegin', '<section class="d-panel"><h3>Покрытие выгрузки</h3><p class="d-note" data-coverage-summary></p><p class="d-note" data-coverage-source></p><details><summary>Сверка по дням</summary><div class="d-table-wrap"><table><thead><tr><th scope="col">Дата</th><th scope="col">Строк страниц</th><th scope="col">Запросов страниц</th><th scope="col">Пагинация завершена</th><th scope="col">Клики страниц</th><th scope="col">Показы страниц</th><th scope="col">Сверка с итогом</th></tr></thead><tbody data-coverage-body></tbody></table></div></details></section>');
+    let currentPage=1, tableEntries=[];
+    q('[data-table-note]').insertAdjacentHTML('beforebegin', '<div class="d-table-actions"><label>Строк на странице<select data-field="page-size"><option value="50">50</option><option value="100">100</option><option value="200">200</option><option value="all">Все</option></select></label><span class="d-note" data-all-warning role="status" aria-live="polite"></span><div class="d-export"><button type="button" data-action="csv">Скачать CSV</button><button type="button" data-action="xlsx">Скачать XLSX</button></div></div><nav class="d-pager" aria-label="Страницы таблицы"><button type="button" data-action="prev">Назад</button><span data-page-indicator aria-live="polite"></span><button type="button" data-action="next">Вперёд</button></nav><p class="d-note" data-export-status role="status" aria-live="polite"></p>');
     const controls=q('.d-controls');
     controls.insertAdjacentHTML('beforeend', '<label>Метрика графика<select data-field="metric"><option value="clicks">Клики</option><option value="impressions">Показы</option></select></label>');
     const results=document.createElement('div'); results.className='d-results';
@@ -131,11 +152,16 @@
       const points=[...groups].map(([date,g])=>({date,...g})); draw(points,metricLabel);
       text(q('[data-chart-note]'),page?'Выбрана страница. Дни без её строки считаются неизвестными.':'Все страницы: дневные итоги источника.');
       text(q('[data-chart-caption]'),'На графике: сумма '+metricLabel+'. Неполные интервалы отмечены кружком; интервалы без данных разрывают линию. Доступные значения: '+available+' из '+days.length+' дней.');
-      const pages=new Map(); pageRows.forEach(r=>{if(page && r.url!==page)return; if(!pages.has(r.url))pages.set(r.url,{clicks:0,impressions:0});const v=pages.get(r.url);v.clicks+=r.clicks;v.impressions+=r.impressions;});
-      const search=field('search').value.trim().toLocaleLowerCase('ru');
-      const entries=[...pages].filter(([url])=>url.toLocaleLowerCase('ru').includes(search)).sort((a,b)=>b[1].clicks-a[1].clicks || a[0].localeCompare(b[0]));
-      tbody.replaceChildren(); entries.forEach(([url,v])=>{const tr=document.createElement('tr'), first=document.createElement('td'), href=safeURL(url); if(href){const a=document.createElement('a');a.href=href;a.target='_blank';a.rel='noopener noreferrer';text(a,url);first.append(a);}else text(first,url);tr.append(first);[num.format(v.clicks),num.format(v.impressions),v.impressions?pct.format(v.clicks/v.impressions):'—'].forEach(t=>{const td=document.createElement('td');text(td,t);tr.append(td);});tbody.append(tr);});
-      text(q('[data-table-note]'),entries.length?'Страниц: '+num.format(entries.length)+'. Данные по страницам могут быть неполными.':'По выбранным условиям строк страниц нет.');
+      const entries=tableRows(pageRows,page,field('search').value);
+      tableEntries=entries;
+      text(q('[data-all-warning]'),field('page-size').value === 'all' && entries.length > 200 ? 'Показ всех строк ('+num.format(entries.length)+') может замедлить работу страницы. Выберите меньший размер страницы, чтобы ускорить её.' : '');
+      const pagination=paginate(entries,currentPage,field('page-size').value);
+      const {pageCount,start,end}=pagination; currentPage=pagination.currentPage;
+      tbody.replaceChildren(); pagination.entries.forEach(([url,v])=>{const tr=document.createElement('tr'), first=document.createElement('td'), href=safeURL(url); if(href){const a=document.createElement('a');a.href=href;a.target='_blank';a.rel='noopener noreferrer';text(a,url);first.append(a);}else text(first,url);tr.append(first);[num.format(v.clicks),num.format(v.impressions),v.impressions?pct.format(v.clicks/v.impressions):'—'].forEach(t=>{const td=document.createElement('td');text(td,t);tr.append(td);});tbody.append(tr);});
+      text(q('[data-page-indicator]'),'Страница '+currentPage+' из '+pageCount+' · '+(entries.length?num.format(start+1)+'–'+num.format(end):'0')+' из '+num.format(entries.length));
+      q('[data-action="prev"]').disabled=currentPage===1; q('[data-action="next"]').disabled=currentPage===pageCount;
+      q('[data-action="csv"]').disabled=!entries.length; q('[data-action="xlsx"]').disabled=!entries.length || !global.DashboardXlsx;
+      text(q('[data-table-note]'),entries.length?'Страниц: '+num.format(entries.length)+'. Данные по страницам могут быть неполными. Экспорт содержит все строки по текущим фильтрам.':'По выбранным условиям строк страниц нет.');
     }
     function draw(points, metricLabel) {
       const svg=q('svg'); svg.replaceChildren(); const W=800,H=240,left=48,right=12,top=12,bottom=36, max=Math.max(1,...points.map(p=>p.sum));
@@ -147,7 +173,7 @@
       if(points.length){el('text',{x:left,y:H-8},points[0].date);if(points.length>1)el('text',{x:W-right,y:H-8,'text-anchor':'end'},points[points.length-1].date);}
     }
     async function reload() {
-      const id=++request; data=null;content.hidden=true;status.hidden=false;status.className='d-status';text(status,'Загрузка данных...');
+      const id=++request; data=null;currentPage=1;tableEntries=[];content.hidden=true;status.hidden=false;status.className='d-status';text(status,'Загрузка данных...');
       try { const result=validate(await options.loadJSON(name,{softFail:true})); if(disposed || id!==request)return;data=result;
         const s=data.source; for(const f of [field('from'),field('to')]){f.min=s.start_date;f.max=s.end_date;}field('from').value=s.start_date;field('to').value=s.end_date;
         const select=field('page');select.replaceChildren(new Option('Все страницы',''));[...new Set(data.page_daily.map(r=>r.url))].sort().forEach(url=>select.add(new Option(url,url)));
@@ -156,8 +182,31 @@
         content.hidden=false;render();
       } catch (_) {if(disposed || id!==request)return;text(status,'Не удалось загрузить или прочитать данные Discover. Проверьте доступ и формат. ');const b=document.createElement('button');b.type='button';text(b,'Повторить');b.addEventListener('click',reload,{once:true});status.append(b);}
     }
-    const onChange=()=>render(); root.addEventListener('input',onChange);root.addEventListener('change',onChange);reload();
-    return {reload,destroy(){disposed=true;request++;root.removeEventListener('input',onChange);root.removeEventListener('change',onChange);root.replaceChildren();}};
+    function download(kind) {
+      if (!data || !tableEntries.length) return;
+      const headers=['URL','Клики','Показы','CTR (доля)','Период с (YYYY-MM-DD)','Период по (YYYY-MM-DD)'];
+      const rows=exportRows(tableEntries,field('from').value,field('to').value);
+      const message=q('[data-export-status]');
+      try {
+        let blob;
+        if (kind === 'csv') {
+          blob=new Blob([csv([headers,...rows])],{type:'text/csv;charset=utf-8'});
+        } else {
+          if (!global.DashboardXlsx) throw Error('XLSX unavailable');
+          const bytes=global.DashboardXlsx.writeWorkbook([{name:'Страницы',rows:[headers,...rows],widths:[75,18,18,18,26,26],freezeRows:1,autoFilter:true}]);
+          blob=new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+        }
+        const url=URL.createObjectURL(blob), link=document.createElement('a'); link.href=url; link.download='google-discover_'+field('from').value+'_'+field('to').value+'.'+kind; document.body.append(link); link.click(); link.remove(); setTimeout(()=>URL.revokeObjectURL(url),30000);
+        text(message,'Выгружено строк: '+num.format(rows.length)+'.');
+      } catch (_) { text(message,'Не удалось сформировать файл.'); }
+    }
+    const onChange=event=>{if (!event.target.matches('[data-field]')) return; currentPage=1; text(q('[data-export-status]'),''); render();};
+    const onClick=event=>{const button=event.target.closest('[data-action]'); if (!button || !root.contains(button)) return; const action=button.dataset.action;
+      if (action === 'csv' || action === 'xlsx') {download(action); return;}
+      if (action === 'prev' || action === 'next') {currentPage+=action === 'prev' ? -1 : 1; render(); if (button.disabled) {const indicator=q('[data-page-indicator]'); indicator.tabIndex=-1; indicator.focus();}}
+    };
+    root.addEventListener('input',onChange);root.addEventListener('change',onChange);root.addEventListener('click',onClick);reload();
+    return {reload,destroy(){disposed=true;request++;root.removeEventListener('input',onChange);root.removeEventListener('change',onChange);root.removeEventListener('click',onClick);root.replaceChildren();}};
   }
-  global.DiscoverUI={mount};
+  global.DiscoverUI={mount, tableRows, paginate, exportRows, csv};
 })(window);

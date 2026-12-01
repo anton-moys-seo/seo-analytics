@@ -1074,6 +1074,69 @@ function mediaPlanAllowed() { return state.mediaType === 'all' && state.mediaSea
 const ARCHIVE_START = '2026-11-19', ARCHIVE_END = '2026-11-25';
 const ARCHIVE_NOTE = 'Визиты на URL, найденные в архивных снимках на 18–26.11. Это частичный исторический реестр, не полный текущий тип и не его нижняя граница. Теги относятся к разным снимкам и могли измениться. Неизвестные URL включают другие типы и навигацию; долю пропущенных новостей или полноту типа оценить нельзя. Другие дни в этой когорте недоступны; пропуск не означает ноль. План для выборки недоступен.';
 const ARCHIVE_SHORT = 'Частичная архивная выборка URL за 19–25.11.2026: не полный текущий тип и не его нижняя граница. План недоступен.';
+const DAILY_ARCHIVE_KEY = 'mediaDailyHttpsRootArchive';
+const DAILY_ARCHIVE_NOTE = 'Визиты на URL из фиксированного реестра по наблюдениям 18–26.11.2026, помесячно сверенные с проверенной месячной таблицей. Это частичная когорта: материалы, опубликованные после 26.11, не входят, не полный текущий тип и не его нижняя граница. Теги относятся к разным снимкам и могли измениться. Недельная выборка 19–25.11 получена другим методом и не складывается с этим рядом. Пропуск не означает ноль. План для выборки недоступен.';
+const dailyArchiveCache = new WeakMap();
+function dailyArchiveRows(dataset) {
+  if (dataset !== null && typeof dataset === 'object' && dailyArchiveCache.has(dataset)) return dailyArchiveCache.get(dataset);
+  const result = dailyArchiveRowsUncached(dataset);
+  if (dataset !== null && typeof dataset === 'object') dailyArchiveCache.set(dataset, result);
+  return result;
+}
+// Суточный ряд когорты: колоночный формат, строгая проверка, ошибка любого поля отклоняет весь набор.
+function dailyArchiveRowsUncached(dataset) {
+  const iso = /^\d{4}-\d{2}-\d{2}$/;
+  if (!monthlyHistoryExactKeys(dataset, ['version', 'profile', 'seriesId', 'project', 'snapshot', 'source', 'dates', 'series']) ||
+      dataset.version !== 1 || dataset.profile !== 'release-minimal' || dataset.project !== 'skillbox-media' ||
+      typeof dataset.seriesId !== 'string' || !dataset.seriesId ||
+      !monthlyHistoryExactObject(dataset.snapshot, { id: MONTHLY_HISTORY_SNAPSHOT, evidenceFrom: '2026-11-18', evidenceTo: '2026-11-26', complete: false })) return null;
+  const source = dataset.source;
+  if (source === null || typeof source !== 'object' || Array.isArray(source) || source.granularity !== 'day' ||
+      source.attribution !== 'CROSS_DEVICE_LAST_SIGNIFICANT' || source.engineDimension !== 'ym:s:lastSignSearchEngineRoot' ||
+      source.comparableWithLegacyDaily !== false || typeof source.dateFrom !== 'string' || typeof source.dateTo !== 'string' ||
+      !iso.test(source.dateFrom) || !iso.test(source.dateTo)) return null;
+  const dates = dataset.dates;
+  if (!Array.isArray(dates) || dates.length < 1 || dates.length > 800 || dates[0] !== source.dateFrom || dates[dates.length - 1] !== source.dateTo) return null;
+  for (let i = 0; i < dates.length; i += 1) {
+    if (typeof dates[i] !== 'string' || !iso.test(dates[i])) return null;
+    const expected = new Date(Date.parse(`${source.dateFrom}T00:00:00Z`) + i * 86400000).toISOString().slice(0, 10);
+    if (dates[i] !== expected) return null;
+  }
+  const channels = ['all', 'yandex', 'google', 'direct'], types = ['news', 'articles'];
+  const expectedKeys = [];
+  for (const section of MONTHLY_HISTORY_SECTIONS) for (const type of types) for (const channel of channels) expectedKeys.push(`${section}|${type}|${channel}`);
+  const series = dataset.series;
+  if (series === null || typeof series !== 'object' || Array.isArray(series) || !monthlyHistoryExactKeys(series, expectedKeys)) return null;
+  for (const key of expectedKeys) {
+    const values = series[key];
+    if (!Array.isArray(values) || values.length !== dates.length) return null;
+    for (const value of values) if (value !== null && !(Number.isSafeInteger(value) && value >= 0 && !Object.is(value, -0))) return null;
+  }
+  const index = new Map();
+  for (const section of MONTHLY_HISTORY_SECTIONS) for (const type of types) {
+    const column = (channel) => series[`${section}|${type}|${channel}`];
+    for (let i = 0; i < dates.length; i += 1) {
+      const all = column('all')[i], yandex = column('yandex')[i], google = column('google')[i];
+      // Вычитание исключает переполнение; поисковики — подмножества всей органики.
+      if (all !== null && ((yandex ?? 0) > all - (google ?? 0))) return null;
+      index.set(JSON.stringify(['skillbox-media', section, type, dates[i]]), { section, type, all, yandex, google, direct: column('direct')[i] });
+    }
+  }
+  Object.defineProperty(index, 'archiveRange', { value: Object.freeze({ from: dates[0], to: dates[dates.length - 1] }) });
+  return index;
+}
+// Единственная точка выбора источника: суточный ряд, а при его отсутствии прежняя недельная когорта.
+function archiveRows() {
+  const data = state.data;
+  if (data && Object.prototype.hasOwnProperty.call(data, DAILY_ARCHIVE_KEY)) return dailyArchiveRows(data[DAILY_ARCHIVE_KEY]);
+  return archivedCohortRows(data?.mediaArchivedCohorts);
+}
+function archiveRange(rows) { return rows?.archiveRange || { from: ARCHIVE_START, to: ARCHIVE_END }; }
+function archiveShortNote(rows) {
+  const range = rows?.archiveRange;
+  return range ? `Частичная когорта URL (реестр 18–26.11.2026), визиты за ${formatPeriod(range.from, range.to)}: не полный текущий тип и не его нижняя граница. План недоступен.` : ARCHIVE_SHORT;
+}
+function archiveFullNote(rows) { return rows?.archiveRange ? DAILY_ARCHIVE_NOTE : ARCHIVE_NOTE; }
 function archiveMode() { return state.mediaId === 'skillbox-media' && ['news', 'articles'].includes(state.mediaType); }
 // Схема version=1: один архивный реестр, отдельный cohortId для каждого типа.
 function archivedCohortRows(dataset) {
@@ -1099,7 +1162,7 @@ function mediaSeriesFor(project, sectionName, selection = {}) {
   // Срез «Словарь» нельзя показывать до подтверждения состава и источника классификации.
   if (type === 'glossary') return { seo: project.dates.map(() => null), direct: project.dates.map(() => null) };
   if (project.id === 'skillbox-media' && ['news', 'articles'].includes(type)) {
-    const rows = archivedCohortRows(state.data.mediaArchivedCohorts);
+    const rows = archiveRows();
     const pick = (key) => project.dates.map((date) => rows?.get(JSON.stringify([project.id, sectionName, type, date]))?.[key] ?? null);
     return { seo: pick(search), direct: search === 'all' ? pick('direct') : project.dates.map(() => null) };
   }
@@ -1119,11 +1182,21 @@ function mediaSeriesFor(project, sectionName, selection = {}) {
   });
   return { seo: align(search), direct: search === 'all' ? align('direct') : project.dates.map(() => null) };
 }
+let archiveCalendar = null;
 function currentMediaSeries() {
   const source = state.data.media.projects.find((item) => item.id === state.mediaId);
   const originalDates = source.dates;
-  const dates = [];
+  let dates = [];
   for (let time = Date.parse(`${originalDates[0]}T00:00:00Z`), end = Date.parse(`${originalDates[originalDates.length - 1]}T00:00:00Z`); time <= end; time += 86400000) dates.push(new Date(time).toISOString().slice(0, 10));
+  // Суточный архив когорты заканчивается раньше общего календаря: показываем только дни когорты,
+  // запрошенный период при этом не теряется (см. renderMedia).
+  const archive = archiveMode() ? archiveRows() : null;
+  archiveCalendar = null;
+  if (archive?.archiveRange) {
+    archiveCalendar = dates;
+    dates = dates.filter((day) => day >= archive.archiveRange.from && day <= archive.archiveRange.to);
+    if (!dates.length) dates = archiveCalendar;
+  }
   const positions = new Map(originalDates.map((date, index) => [date, index]));
   const align = (values) => Array.isArray(values) ? dates.map((date) => values[positions.get(date)] ?? null) : values;
   const project = { ...source, dates, seo: align(source.seo), direct: align(source.direct), sections: (source.sections || []).map((section) => ({ ...section, seo: align(section.seo), direct: align(section.direct) })) };
@@ -1212,6 +1285,15 @@ function renderEditorialSummary(project, start, end) {
 }
 
 function renderMedia() {
+  const requested = [state.mediaFrom, state.mediaTo];
+  renderMediaNow();
+  // В архивном режиме календарь короче общего: возвращаем запрошенные даты, если они есть в полном календаре.
+  if (archiveCalendar) {
+    if (requested[0] && archiveCalendar.includes(requested[0])) state.mediaFrom = requested[0];
+    if (requested[1] && archiveCalendar.includes(requested[1])) state.mediaTo = requested[1];
+  }
+}
+function renderMediaNow() {
   renderMonthlyHistory();
   window.DiscoverBridge?.sync({ view: state.view, project: state.mediaId, ready: Boolean(state.data) });
   const current = currentMediaSeries();
@@ -1225,12 +1307,12 @@ function renderMedia() {
   const isArchive = archiveMode();
   for (const id of ['media-archive-kpi-note', 'media-archive-chart-note', 'media-archive-monthly-note', 'media-archive-editorial-note']) {
     const el = document.getElementById(id);
-    if (el) { el.hidden = !isArchive; el.textContent = isArchive ? ARCHIVE_SHORT : ''; }
+    if (el) { el.hidden = !isArchive; el.textContent = isArchive ? archiveShortNote(archiveRows()) : ''; }
   }
   const rangeButton = $('#media-archive-range');
   if (rangeButton) {
     rangeButton.hidden = !isArchive;
-    const rows = isArchive ? archivedCohortRows(state.data.mediaArchivedCohorts) : null;
+    const rows = isArchive ? archiveRows() : null;
     rangeButton.disabled = !rows || ![...rows.values()].some((row) => row.section === state.mediaSection && row.type === state.mediaType && Number.isFinite(row[state.mediaSearch]));
   }
   const seoCoverage = mediaCoverage(idx.map((i) => seo[i]));
@@ -1267,7 +1349,7 @@ function renderMedia() {
   const typeMissing = project.id === 'skillbox-media' && ['news', 'articles'].includes(state.mediaType) && !['all', 'direct', 'yandex', 'google'].some((key) => Array.isArray(typeRecord?.[key]) && typeRecord[key].some(Number.isFinite));
   const availability = project.id === 'skillbox-media' && state.mediaType === 'glossary'
     ? 'Данные по словарю недоступны: полный состав тега #словарь неизвестен. Раздел /media/glossary/ содержит другой список и не заменяет тег.'
-    : isArchive && !archivedCohortRows(state.data.mediaArchivedCohorts) ? 'Архивная выборка ещё не загружена или её формат не подтверждён.'
+    : isArchive && !archiveRows() ? 'Архивная выборка ещё не загружена или её формат не подтверждён.'
     : !isArchive && typeMissing ? 'Данные по типу материала ещё не загружены или не содержат доступных значений для выбранной редакции.'
     : isArchive && seoCoverage.value !== null && !seoCoverage.complete ? 'За выбранный период доступны не все дни. Для итога выберите покрытый период.'
     : seoTotal === null ? 'Нет данных для выбранного среза и периода.' : !seoCoverage.complete ? 'Поисковый итог неполный: показана сумма только доступных дней.' : '';
@@ -1508,9 +1590,9 @@ async function init() {
     $('#media-type').addEventListener('change', (event) => { state.mediaType = event.target.value; renderMedia(); updateUrl(); });
     $('#media-search').addEventListener('change', (event) => { state.mediaSearch = event.target.value; renderMedia(); updateUrl(); });
     $('#media-archive-range').addEventListener('click', () => {
-      const rows = archiveMode() ? archivedCohortRows(state.data.mediaArchivedCohorts) : null;
+      const rows = archiveMode() ? archiveRows() : null;
       if (!rows || ![...rows.values()].some((row) => row.section === state.mediaSection && row.type === state.mediaType && Number.isFinite(row[state.mediaSearch]))) return;
-      state.mediaFrom = ARCHIVE_START; state.mediaTo = ARCHIVE_END;
+      const range = archiveRange(rows); state.mediaFrom = range.from; state.mediaTo = range.to;
       renderMedia(); updateUrl();
     });
     bindChartControls('lead', 'leadGranularity', 'leadFrom', 'leadTo', renderLead);
