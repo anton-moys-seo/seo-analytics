@@ -1408,7 +1408,7 @@ function loadUrlState() {
   };
   const leads = context('leads'), media = context('media');
   const dateParam = (source, name) => /^\d{4}-\d{2}-\d{2}$/.test(source.get(name) || '') ? source.get(name) : null;
-  if (['leads', 'products-sf-cd', 'integrations', 'media', 'updates', 'updates-all', 'experiment', 'forecast'].includes(params.get('view'))) state.view = params.get('view');
+  if (['leads', 'products-sf-cd', 'integrations', 'media', 'updates-all', 'experiment', 'forecast'].includes(params.get('view'))) state.view = params.get('view');
   if (state.data.leads.entities.some((item) => item.id === leads.get('lead'))) state.leadId = leads.get('lead');
   if (leads.get('page')) {
     const entity = state.data.leads.entities.find((item) => item.id === state.leadId);
@@ -1440,7 +1440,6 @@ function updateUrl() {
   }
   if (state.view === 'integrations') { if (window.updateIntegrationsUrl) window.updateIntegrationsUrl(); return; }
   if (state.view === 'updates-all') { if (window.updateUpdatesAllUrl) window.updateUpdatesAllUrl(); return; }
-  if (state.view === 'updates') { if (window.updateUpdatesUrl) window.updateUpdatesUrl(); return; }
   if (state.view === 'experiment') { if (window.updateExperimentUrl) window.updateExperimentUrl(); return; }
   const params = new URLSearchParams();
   params.set('view', state.view);
@@ -1472,7 +1471,7 @@ function activateView(target, syncUrl = true) {
   state.view = target;
   if (target !== 'media') window.DiscoverBridge?.sync({ view: target, project: state.mediaId, ready: Boolean(state.data) });
   if (state.data?.meta?.asOf) $('#as-of').textContent = `Данные по ${formatDate(state.data.meta.asOf)}`;
-  const isMedia = ['media', 'updates', 'updates-all'].includes(target);
+  const isMedia = ['media', 'updates-all'].includes(target);
   const isLeads = ['leads', 'products-sf-cd', 'integrations'].includes(target);
   document.querySelectorAll('.section-tabs .tab-button').forEach((button) => {
     const active = button.dataset.target === (isMedia ? 'media' : isLeads ? 'leads' : target);
@@ -1495,7 +1494,6 @@ function activateView(target, syncUrl = true) {
   if (target === 'products-sf-cd') { if (window.ensureProductsSfCd) window.ensureProductsSfCd(); }
   else if (target === 'integrations') { if (window.ensureIntegrations) window.ensureIntegrations(); }
   else if (target === 'updates-all') { if (window.ensureUpdatesAll) window.ensureUpdatesAll(); }
-  else if (target === 'updates') { if (window.ensureUpdates) window.ensureUpdates(); else if (window.renderUpdates) window.renderUpdates(); }
   else if (target === 'experiment') { if (window.renderExperiment) window.renderExperiment(); }
   else if (target === 'media') renderMedia();
   else if (target === 'forecast') renderForecast();

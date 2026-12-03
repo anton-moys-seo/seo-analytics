@@ -6,7 +6,7 @@
   const COLORS = { gsc: '#3D3BFF', webmaster: '#000000', bi: '#3D3BFF', sf: '#3D3BFF', cd: '#000000' };
   const fmt = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 });
   const pos = new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 1, maximumFractionDigits: 2 });
-  let data = null, pending = null, refs = null, focusPageId = null;
+  let data = null, pending = null, refs = null, focusPageId = null, exportSpec = null;
   const el = (tag, text, className) => { const node = document.createElement(tag); if (text != null) node.textContent = text; if (className) node.className = className; return node; };
   const precise = new Intl.NumberFormat('ru-RU', { maximumSignificantDigits: 3 });
   const scientific = new Intl.NumberFormat('ru-RU', { maximumSignificantDigits: 3, notation: 'scientific' });
@@ -60,9 +60,11 @@
       <article id="ps-chart-card" class="chart-card ps-chart-card"><div class="card-heading chart-heading-safe"><div><h3 id="ps-chart-title">Динамика</h3><p id="ps-chart-note"></p></div><div id="ps-legend" class="ps-legend" role="group" aria-label="Источники графика"></div><button id="ps-focus-clear" class="ps-focus-clear" type="button" hidden>Показать все страницы</button></div>
         <div id="ps-chart" class="chart ps-chart" role="group" aria-label="Динамика выбранного показателя"></div><p id="ps-chart-status" class="chart-readout" role="status" aria-live="polite" aria-atomic="true"></p><p id="ps-chart-empty" class="ps-note" hidden></p>
         <details id="ps-series-details" class="ps-series"><summary>Показать данные графика</summary><div class="table-wrap ps-series-wrap" tabindex="0" aria-label="Данные графика, прокрутка"><table><thead><tr><th scope="col">Период</th><th scope="col">Источник</th><th scope="col">Значение</th><th scope="col">Покрытие</th></tr></thead><tbody id="ps-series-body"></tbody></table></div></details></article>
-      <article id="ps-table-card" class="table-card ps-table-card"><div class="card-heading ps-table-heading"><div><h3>Страницы</h3><p>Итоги за выбранный период и покрытие данных</p></div><label class="ps-search-label">Поиск по названию или URL<input id="ps-search" type="search" placeholder="Название или адрес"></label></div>
+      <article id="ps-table-card" class="table-card ps-table-card"><div class="card-heading ps-table-heading"><div><h3>Страницы</h3><p>Итоги за выбранный период и покрытие данных</p></div><label class="ps-search-label">Поиск по названию или URL<input id="ps-search" type="search" placeholder="Название или адрес"></label><div id="ps-export-slot"></div></div>
         <p id="ps-trend-note" class="ps-note ps-trend-note"></p><p class="ps-scroll-hint">Прокрутите таблицу вправо, чтобы увидеть все столбцы.</p><p class="ps-focus-hint">Нажмите на строку — график покажет динамику именно этой страницы. Повторный клик по строке или кнопка «Показать все страницы» вернут динамику всей группы.</p><div class="table-wrap ps-table-wrap" tabindex="0" aria-label="Таблица страниц, прокрутка"><table><thead id="ps-thead"></thead><tbody id="ps-tbody"></tbody></table></div><p id="ps-table-empty" class="ps-note" hidden></p></article>`;
     refs = Object.fromEntries(['notice','school','page','engine','engine-hint','metric','grain','from','to','error','source-note','kpis','chart-card','chart-title','chart-note','legend','focus-clear','chart','chart-status','chart-empty','series-details','series-body','table-card','trend-note','search','thead','tbody','table-empty'].map((id) => [id, section.querySelector('#ps-' + id)]));
+    const exportSlot = section.querySelector('#ps-export-slot');
+    if (exportSlot && window.DashboardTableExport) exportSlot.replaceWith(window.DashboardTableExport.buttons('ps-export', () => exportSpec));
   }
   function restore() {
     const params = new URLSearchParams(location.search);
@@ -242,6 +244,7 @@
     show(active);
     if (isPosition) container.append(el('p', 'Средняя позиция: меньшее значение — выше в поиске', 'ps-value-range'));
   }
+  const rawMetricName = (isBi, metric) => (isBi ? 'bi-' : '') + metric;
   function buildTable(selected, isBi, metric, spec) {
     const heads = ['Страница', 'Школа'];
     const engines = selected.engine === 'all' ? ['gsc', 'webmaster'] : [selected.engine];
@@ -256,7 +259,16 @@
     const q = refs.search.value.trim().toLocaleLowerCase('ru');
     const pages = data.pages.filter((p) => (selected.school === 'all' || p.school === selected.school) && (selected.pageId === 'all' || p.id === selected.pageId) && (!q || `${p.name} ${p.url}`.toLocaleLowerCase('ru').includes(q)));
     const focusId = focusTarget(selected)?.id || null;
+    const metricLabel = refs.metric.selectedOptions[0]?.textContent || metric;
+    const exportHeads = ['Страница', 'URL', 'Школа', 'Тип страницы'];
+    if (isBi) exportHeads.push(spec.label, 'Покрытие');
+    else for (const engine of engines) exportHeads.push(`${SOURCES[engine]}: ${metricLabel}`, `${SOURCES[engine]}: покрытие`);
+    exportHeads.push('Динамика поиска', 'Динамика поиска: детали', 'Период с', 'Период по');
+    const exportRows = [];
+    const round = (v, digits) => Math.round(v * 10 ** digits) / 10 ** digits;
+    const raw = (v, isPercent) => v === null || v === undefined || !Number.isFinite(v) ? null : isPercent ? { type: 'percent', value: round(v, 6) } : round(v, 2);
     for (const p of pages) {
+      const exportRow = [p.name, p.url, p.school === 'sf' ? 'Skillfactory' : 'Contented', p.pageType === 'hybrid' ? 'Гибридная' : ''];
       const tr = el('tr'), title = el('td'), safe = urlSafe(p.url);
       if (safe) { const link = el('a', p.name); link.href = safe; link.target = '_blank'; link.rel = 'noopener noreferrer'; link.addEventListener('click', (event) => event.stopPropagation()); title.append(link); }
       else title.append(el('span', p.name));
@@ -268,9 +280,10 @@
         const interval = spec.aggregation !== 'additive' ? M.bi(data, {...selected, pageId: p.id, metric}) : null;
         const total = M.biInterval(data, {...selected, pageId: p.id, metric}) || biTotal(interval && interval.points.length === 1 ? interval.points : r.points, spec, 1);
         tr.append(el('td', value(total.value, metric, true), 'ps-num'), el('td', coverage(total), 'ps-coverage'));
+        exportRow.push(raw(total.value, spec.format === 'percent_ratio'), coverage(total));
       } else {
         const r = M.search(data, {...selected, pageId: p.id, metric, grain: 'day'});
-        for (const engine of engines) { const total = totals(r.points.filter((x) => x.engine === engine), metric); tr.append(el('td', value(total.value, metric), 'ps-num'), el('td', coverage(total, metric === 'position'), 'ps-coverage')); }
+        for (const engine of engines) { const total = totals(r.points.filter((x) => x.engine === engine), metric); tr.append(el('td', value(total.value, metric), 'ps-num'), el('td', coverage(total, metric === 'position'), 'ps-coverage')); exportRow.push(raw(total.value, false), coverage(total, metric === 'position')); }
       }
       const trend = M.trend(data, {...selected, pageId: p.id, engine: trendEngine});
       if (trend.state === 'up' || trend.state === 'down') tr.className = 'ps-trend-' + trend.state;
@@ -281,6 +294,8 @@
         status.append(el('div', `${SOURCES[source.engine]}: ${source.state === 'insufficient' ? 'недостаточно полных данных' : `клики ${value(source.before.clicks, 'clicks')} → ${value(source.after.clicks, 'clicks')}; позиция ${value(source.before.position, 'position')} → ${value(source.after.position, 'position')}`}`));
       }
       tr.append(status);
+      exportRow.push(labels[trend.state], [...status.querySelectorAll('div')].map((node) => node.textContent).join('; '), selected.from, selected.to);
+      exportRows.push(exportRow);
       tr.dataset.pageId = p.id; tr.tabIndex = 0;
       if (p.id === focusId) tr.classList.add('ps-row-active');
       const toggle = () => setFocus(p.id === focusId ? null : p.id);
@@ -288,6 +303,9 @@
       tr.addEventListener('keydown', (event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggle(); } });
       refs.tbody.append(tr);
     }
+    const schoolPart = selected.school === 'all' ? 'sf-cd' : selected.school;
+    exportSpec = { headers: exportHeads, rows: exportRows, sheet: 'Страницы', filename: `products-${schoolPart}_${rawMetricName(isBi, metric)}_${selected.from}_${selected.to}`,
+      widths: exportHeads.map((h, i) => i === 0 ? 48 : i === 1 ? 60 : /покрытие|Покрытие|детали/.test(h) ? 50 : 20) };
     refs['table-empty'].hidden = pages.length > 0; refs['table-empty'].textContent = pages.length ? '' : 'Страницы не найдены.';
   }
 

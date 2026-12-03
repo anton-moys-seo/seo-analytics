@@ -22,7 +22,7 @@
   let D = null;
 
   const planKeys = ['brand', 'feed', 'channel', 'from'];
-  const dashboardViews = ['leads', 'products-sf-cd', 'forecast', 'media', 'updates', 'updates-all', 'experiment'];
+  const dashboardViews = ['leads', 'products-sf-cd', 'forecast', 'media', 'updates-all', 'experiment'];
   const dashboardKeys = {
     leads: ['lead', 'page', 'grain', 'from', 'to', 'direction', 'directionGrain', 'directionFrom', 'directionTo'],
     media: ['project', 'section', 'grain', 'from', 'to', 'plan', 'planView'],

@@ -237,6 +237,13 @@
       + (withAverages ? '<span><i class="legend-line plan"></i>Среднее до</span><span><i class="legend-line exp-after"></i>Среднее после</span>' : '');
   }
 
+  // Таблица «до и после релиза»: рост — зелёный, падение — розовый, без изменений — серый (цвета до редизайна).
+  function resultBadge(before, after) {
+    const badge = deltaBadge(before, after);
+    if (after === null || after === undefined || !before) return badge;
+    const dir = after > before ? 'exp-up' : after < before ? 'exp-down' : 'exp-flat';
+    return badge.replace('class="exec-badge', `class="${dir} exec-badge`);
+  }
   function renderResults() {
     const body = $('#exp-results-body'), note = $('#exp-results-note');
     if (exp.failed) { body.innerHTML = ''; note.textContent = ''; return; }
@@ -249,7 +256,7 @@
       const w = windows(p);
       const st = w && w.after.length ? windowStats(p, w) : null;
       const cells = metrics.map(([m, fmt]) => (st
-        ? `<td><span class="exp-res-values">${st.before[m] === null ? '—' : fmt(st.before[m])} → ${st.after[m] === null ? '—' : fmt(st.after[m])}</span>${deltaBadge(st.before[m], st.after[m])}</td>`
+        ? `<td><span class="exp-res-values">${st.before[m] === null ? '—' : fmt(st.before[m])} → ${st.after[m] === null ? '—' : fmt(st.after[m])}</span>${resultBadge(st.before[m], st.after[m])}</td>`
         : '<td>—</td>')).join('');
       return `<tr class="exp-page-row${p.id === current.id ? ' plan-row-active' : ''}" data-product="${p.id}" tabindex="0">`
         + `<td><a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.name)}</a>${p.note ? `<span class="plan-sub">${esc(p.note)}</span>` : ''}</td>`

@@ -146,7 +146,7 @@
     await ready[view];
     const keep = () => { if (snapshot && edits === editRevision && typeof state !== 'undefined' && state.view !== view && !pendingRestore.has(view)) pendingRestore.set(view, snapshot); };
     if (typeof state === 'undefined' || state.view !== view || revision !== restoreRevision || edits !== editRevision) return keep();
-    const ensure = { 'products-sf-cd': 'ensureProductsSfCd', updates: 'ensureUpdates', 'updates-all': 'ensureUpdatesAll' }[view];
+    const ensure = { 'products-sf-cd': 'ensureProductsSfCd', 'updates-all': 'ensureUpdatesAll' }[view];
     if (ensure) await window[ensure]?.();
     if (state.view !== view || revision !== restoreRevision || edits !== editRevision) return keep();
     restoringFilters = true;
@@ -212,7 +212,6 @@
     ] },
     { id: 'media', title: 'Медиатрафик', tone: 'mint', items: [
       { view: 'media', label: 'Трафик', hint: 'SEO и прямой трафик, редакции', icon: 'traffic' },
-      { view: 'updates', label: 'Апдейты', hint: 'Статьи: трафик до и после обновления', icon: 'refresh' },
       { view: 'updates-all', label: 'Апдейты ALL', hint: 'Все апдейты: трафик, позиции, сигналы', icon: 'stack' },
     ] },
     { id: 'experiment', title: 'Эксперименты', tone: 'pink', items: [
@@ -224,7 +223,7 @@
 
   // --- Свежесть: дата среза из meta каждого JSON, как только раздел его загрузил. ---
   const FILE_VIEWS = {
-    'data.json': ['leads', 'media'], 'forecast.json': ['forecast'],     'updates.json': ['updates'], 'updates-all.json': ['updates-all'], 'experiment.json': ['experiment'],
+    'data.json': ['leads', 'media'], 'forecast.json': ['forecast'], 'updates-all.json': ['updates-all'], 'experiment.json': ['experiment'],
     'products-sf-cd.json': ['products-sf-cd'], 'integrations.json': ['integrations'],
   };
   const fresh = {};

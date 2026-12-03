@@ -469,8 +469,25 @@
       return ui.direction * c || a.page.url.localeCompare(b.page.url) || (a.date || '').localeCompare(b.date || '');
     });
   }
+  function exportSpec() {
+    const list = ui.exportList || [];
+    const num = (v) => typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 100) / 100 : null;
+    const pct = (v) => typeof v === 'number' && Number.isFinite(v) ? { type: 'percent', value: Math.round(v * 10000) / 10000 } : null;
+    const engineCols = (r, name) => { const e = r[name]; return [num(e.pre), num(e.post), num(e.delta), r.n ? e.before.measured : null, r.n ? e.after.measured : null, num(e.before.impressions), num(e.after.impressions)]; };
+    const headers = ['Статья', 'URL', 'Раздел', 'Дата апдейта', 'SEO-визиты до', 'SEO-визиты после', 'Изменение SEO (доля)', 'Трафик',
+      'GSC: позиция до', 'GSC: позиция после', 'GSC: изменение позиции', 'GSC: дней с измерением до', 'GSC: дней с измерением после', 'GSC: показы до', 'GSC: показы после',
+      'Яндекс: позиция до', 'Яндекс: позиция после', 'Яндекс: изменение позиции', 'Яндекс: дней с измерением до', 'Яндекс: дней с измерением после', 'Яндекс: показы до', 'Яндекс: показы после',
+      'Сигнал', 'Дней в окне (из ' + ui.days + ')', 'Окно до: с', 'Окно до: по', 'Окно после: с', 'Окно после: по', 'Предыдущий апдейт', 'Следующий апдейт', 'Строки источника'];
+    const rows = list.map((r) => [r.page.title, r.page.url, sectionNames[r.page.section] || r.page.section || '', r.futureOnly ? 'Будущая дата' : r.date || 'Не указана',
+      num(r.pre), num(r.post), r.pre ? pct(r.delta) : null, trafficLabels[r.traffic] || '',
+      ...engineCols(r, 'gsc'), ...engineCols(r, 'webmaster'),
+      rowStatus(r), r.n || 0, r.n ? r.preDates[0] : null, r.n ? r.preDates[r.n - 1] : null, r.n ? r.postDates[0] : null, r.n ? r.postDates[r.n - 1] : null,
+      r.previous || null, r.next || null, (r.sourceRows || []).join(', ')]);
+    return { headers, rows, sheet: 'Апдейты', filename: `updates-all_${ui.days}d_${ui.data?.meta?.asOf || ''}`,
+      widths: headers.map((h, i) => i === 0 ? 50 : i === 1 ? 60 : i === 22 ? 45 : 18) };
+  }
   function renderTable(rows) {
-    const list = sorted(rows), pageCount = Math.max(1, Math.ceil(list.length / PAGE_SIZE)); ui.page = Math.max(0, Math.min(pageCount - 1, ui.page));
+    const list = sorted(rows); ui.exportList = list; const pageCount = Math.max(1, Math.ceil(list.length / PAGE_SIZE)); ui.page = Math.max(0, Math.min(pageCount - 1, ui.page));
     const shown = list.slice(ui.page * PAGE_SIZE, (ui.page + 1) * PAGE_SIZE);
     $('upa-table-body').innerHTML = shown.length ? shown.map((r) => {
       const url = safeUrl(r.page.url), signalClass = ['severe', 'warning'].includes(r.signal) ? ' upa-signal-' + r.signal : '';
@@ -505,6 +522,8 @@
     $('upa-search').addEventListener('input', (e) => { ui.q = e.target.value; changed(); });
     $('upa-full-range').addEventListener('click', () => { if (!ui.data) return; ui.from = DATE_FROM; ui.to = ui.data.meta.asOf; changed(); });
     $('upa-retry').addEventListener('click', () => ensure(true));
+    const pager = document.querySelector('#updates-all .upa-pager');
+    if (pager && window.DashboardTableExport && !document.querySelector('#updates-all .upa-export')) pager.before(window.DashboardTableExport.buttons('upa-export', exportSpec));
     $('upa-prev').addEventListener('click', () => { ui.page--; renderTable(scope().rows); updateUrl(); });
     $('upa-next').addEventListener('click', () => { ui.page++; renderTable(scope().rows); updateUrl(); });
     document.querySelectorAll('#upa-table-head [data-sort]').forEach((button) => button.addEventListener('click', () => { ui.direction = ui.sort === button.dataset.sort ? -ui.direction : -1; ui.sort = button.dataset.sort; changed(); }));
