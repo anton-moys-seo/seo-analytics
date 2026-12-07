@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="integrations.css?v=20261126-3">
   <link rel="stylesheet" href="ux-shell.css?v=20261122-r1">
   <link rel="stylesheet" href="media-plan.css?v=20261122-r1">
-  <link rel="stylesheet" href="narrative.css?v=20261122-r1">
+  <link rel="stylesheet" href="narrative.css?v=20261207-1">
   <link rel="stylesheet" href="round3.css?v=20261122-r1">
   <style>.nested-tab-link{align-self:center;color:var(--text);font-weight:500;text-decoration:none;padding:var(--space-3) var(--space-2)}.nested-tab-link:hover{text-decoration:underline;text-underline-offset:5px}.monthly-history-card .plan-method{color:#000000}</style>
 </head>
@@ -72,6 +72,7 @@
       <nav class="nested-tabs" aria-label="Медиатрафик">
         <button class="nested-tab" data-target="media" type="button">Трафик</button>
         <button class="nested-tab" data-target="updates-all" type="button">Апдейты ALL</button>
+        <button class="nested-tab" data-target="media-summary" type="button">Сводка Media</button>
       </nav>
     </div>
 
@@ -143,6 +144,18 @@
             </table>
           </div>
         </div>
+      </article>
+
+      <article class="chart-card" id="lead-channels-card" aria-labelledby="lead-channels-title">
+        <div class="card-heading"><div><h3 id="lead-channels-title">SEO и LLM: лиды по каналам</h3><p>В Power BI LLM входит в общий SEO-трафик. Здесь можно посмотреть его отдельно или вместе с поисковыми лидами. История пересчитана по текущей классификации; не все изменения прежнего отчёта удалось однозначно связать с LLM.</p></div></div>
+        <div class="controls-row chart-controls">
+          <label class="select-control project-control"><span>Проект</span><select id="lc-project"><option value="core">Skillbox core</option><option value="gb">GeekBrains</option><option value="kids">Skillbox Kids</option><option value="spo">СПО</option></select></label>
+          <label class="select-control project-control"><span>Канал</span><select id="lc-channel"><option value="combined">SEO + LLM</option><option value="seoWithoutLlm">SEO без LLM</option><option value="llm">Только LLM</option></select></label>
+          <label class="select-control grain-control"><span>Детализация</span><select id="lc-grain"><option value="day">По дням</option><option value="week">По неделям</option><option value="month">По месяцам</option></select></label>
+          <label class="date-control"><span>Дата с</span><input id="lc-from" type="date"></label><label class="date-control"><span>Дата по</span><input id="lc-to" type="date"></label>
+        </div>
+        <p id="lc-note" class="plan-method">Данные Power BI с 1 июня 2026 года. План по отдельным каналам не разделён; SF и Contented пока недоступны в этом разрезе.</p>
+        <p id="lc-status" role="status" aria-live="polite"></p><div id="lc-kpis" class="mini-kpis"></div><div id="lc-chart" class="chart" role="group" aria-label="Динамика лидов выбранного канала"></div>
       </article>
 
       <article class="chart-card" id="lead-blog-card" hidden>
@@ -295,7 +308,15 @@
         </div>
       </div>
 
-      <div class="media-jump" role="group" aria-label="Два анализа медиатрафика"><button type="button" data-media-jump="media-plan-card">Медиаплан</button><button type="button" data-media-jump="media-observation">Общая динамика ↓</button></div>
+      <nav class="media-jump" aria-label="Быстрый переход по отчёту">
+        <strong>В этом отчёте</strong>
+        <button type="button" data-media-jump="media-plan-card">Медиаплан ↓</button>
+        <button type="button" data-media-jump="media-traffic-card">Динамика трафика ↓</button>
+        <button type="button" data-media-jump="media-history-card">Архивная когорта ↓</button>
+        <button type="button" data-media-jump="media-monthly-card">По месяцам ↓</button>
+        <button type="button" data-media-jump="editorial-card">Редакции ↓</button>
+        <button type="button" data-media-jump="discover-block">Google Discover ↓</button>
+      </nav>
       <article id="media-plan-card" class="chart-card plan-card" hidden aria-labelledby="plan-heading">
         <div class="card-heading plan-heading">
           <div>
@@ -356,7 +377,7 @@
       <p id="media-archive-kpi-note" class="plan-method" style="color:#000000" hidden></p>
       <div id="media-kpis" class="kpi-grid" aria-live="polite"></div>
 
-      <article class="chart-card media-chart-card">
+      <article id="media-traffic-card" class="chart-card media-chart-card">
         <div class="chart-filter-bar" aria-label="Фильтры медиатрафика">
           <div class="filter-copy">
             <span class="filter-index">1</span>
@@ -389,7 +410,7 @@
         <div id="media-chart" class="chart" role="group" aria-label="График SEO и прямых визитов"></div>
       </article>
 
-      <article class="table-card monthly-history-card" aria-labelledby="media-history-heading">
+      <article id="media-history-card" class="table-card monthly-history-card" aria-labelledby="media-history-heading">
         <div class="card-heading"><div><h3 id="media-history-heading">Месячная история архивной когорты</h3></div></div>
         <p class="plan-method">Январь–октябрь 2026: частичная архивная выборка, не все материалы и не нижняя граница. Эти суммы совпадают с помесячными суммами суточного ряда на графике выше. Не складывайте разные типы и редакции: они могут пересекаться.</p>
         <details class="plan-method">
@@ -408,7 +429,7 @@
       </article>
 
       <div class="split-grid">
-        <article class="table-card">
+        <article id="media-monthly-card" class="table-card">
           <div class="card-heading"><div><h3>По месяцам</h3><p id="media-monthly-note">За выбранный период.</p><p id="media-archive-monthly-note" class="plan-method" style="color:#000000" hidden></p></div></div>
           <div class="table-wrap compact" tabindex="0" role="region" aria-label="Таблица, прокрутка">
             <table>
@@ -436,6 +457,17 @@
       <details class="plan-method"><summary>Методология фильтров</summary><p>Редакция и тип материала задают пересечение. Классификация типов и дата её актуальности зависят от источника загруженного набора; сам интерфейс не подтверждает способ классификации. Если источник использует текущие теги, изменение тегов может изменить исторический срез. «Все» включает остальные страницы, в том числе страницы без выбранных типов; сумма типов не обязана совпадать с итогом.</p><p>Срез «Словарь» пока недоступен: тег подтверждён на отдельном материале, но страница topic/dictionary пуста и полный состав тега неизвестен. /media/glossary/ содержит другой список, который пересекается со статьями; этот путь не используется как замена словарю. Для вывода среза нужны подтверждённая классификация и данные.</p><p>Поисковый фильтр относится только к SEO-визитам; прямые визиты не являются поисковыми. Если дата отсутствует, это пропуск, а не ноль. KPI показывает сумму доступных дней с пометкой неполного итога и числом дней; месячные итоги с пропусками, доли и сравнение с планом за неполный период не рассчитываются. План относится только к общему SEO без фильтра по типу и поисковику. Поисковые системы для общего среза показываются по набору mediaBreakdown; новости и статьи — по отдельной частичной архивной выборке mediaArchivedCohorts.</p></details>
     </section>
 
+
+    <section id="media-summary" class="dashboard-section" aria-labelledby="ms-heading">
+      <div class="section-heading"><div><p class="eyebrow">Встречи с Медиа</p><h2 id="ms-heading">Сводка Skillbox Media</h2><p>Месячный срез по разделам и поисковым системам</p></div></div>
+      <div class="ms-controls controls-row chart-controls">
+        <label class="select-control project-control"><span>Раздел</span><select id="ms-section"></select></label>
+        <label class="select-control project-control"><span>Поисковая система</span><select id="ms-engine"><option value="yandex">Яндекс</option><option value="google">Google</option></select></label>
+        <label class="select-control grain-control"><span>Месяц</span><select id="ms-month"></select></label>
+      </div>
+      <p class="ms-note">Выберите календарный месяц. Срез keys.so приведён отдельно на дату сбора и не зависит от выбора месяца. Пропуски обозначены прочерком; значения разных сервисов не суммируются.</p>
+      <p id="ms-status" role="status" aria-live="polite"></p><div id="ms-results"></div>
+    </section>
 
     <section id="updates-all" class="dashboard-section" aria-labelledby="upa-heading">
       <div class="section-heading"><div><p class="eyebrow">Медиатрафик</p><h2 id="upa-heading">Апдейты ALL</h2></div></div>
@@ -612,7 +644,7 @@
     <span>Skillbox Analytics</span>
     <span>Power BI · Яндекс Метрика</span>
   </footer>
-  <script src="ux-shell.js?v=20261203-1" defer></script>
+  <script src="ux-shell.js?v=20261207-1" defer></script>
   <script src="experiment.js?v=20261203-1" defer></script>
   <script src="xlsx-export.js?v=20261002-1" defer></script>
   <script src="table-export.js?v=20261203-1" defer></script>
@@ -621,8 +653,10 @@
   <script src="products-sf-cd.js?v=20261203-1" defer></script>
   <script src="integrations.js?v=20261126-3" defer></script>
   <script src="media-plan.js?v=archive-cohort-1" defer></script>
-  <script src="discover-integration.js?v=a86aa7a995ec" defer></script>
-  <script src="app.js?v=20261203-1" defer></script>
+  <script src="discover-integration.js?v=20261207-1" defer></script>
+  <script src="media-summary.js?v=20261207-1" defer></script>
+  <script src="lead-channels.js?v=20261207-1" defer></script>
+  <script src="app.js?v=20261207-1" defer></script>
   <script src="round3.js?v=media-breakdown-2" defer></script>
 </body>
 </html>

@@ -212,6 +212,7 @@
     ] },
     { id: 'media', title: 'Медиатрафик', tone: 'mint', items: [
       { view: 'media', label: 'Трафик', hint: 'SEO и прямой трафик, редакции', icon: 'traffic' },
+      { view: 'media-summary', label: 'Сводка Media', hint: 'Keys.so и месячные данные по редакциям', icon: 'stack' },
       { view: 'updates-all', label: 'Апдейты ALL', hint: 'Все апдейты: трафик, позиции, сигналы', icon: 'stack' },
     ] },
     { id: 'experiment', title: 'Эксперименты', tone: 'pink', items: [
@@ -224,7 +225,7 @@
   // --- Свежесть: дата среза из meta каждого JSON, как только раздел его загрузил. ---
   const FILE_VIEWS = {
     'data.json': ['leads', 'media'], 'forecast.json': ['forecast'], 'updates-all.json': ['updates-all'], 'experiment.json': ['experiment'],
-    'products-sf-cd.json': ['products-sf-cd'], 'integrations.json': ['integrations'],
+    'products-sf-cd.json': ['products-sf-cd'], 'integrations.json': ['integrations'], 'media-summary.json': ['media-summary'],
   };
   const fresh = {};
   function recordMeta(name, data) {
@@ -234,6 +235,7 @@
     let text = null, note = '';
     if (fmt(meta.asOf)) { text = `по ${fmt(meta.asOf)}`; note = 'Последний полный день в данных раздела'; }
     else if (fmt(meta.biLastRefreshUtc)) { text = `BI от ${fmt(meta.biLastRefreshUtc)}`; note = 'Обновление BI-модели; у поисковых источников свои окна, см. раздел'; }
+    else if (name === 'media-summary.json' && /^\d{4}-\d{2}$/.test(meta.full_month || '')) { text = `Месячный срез: ${meta.full_month}`; note = 'У keys.so отдельная дата снимка'; }
     if (!text) return;
     views.forEach((v) => { fresh[v] = { text, note }; });
     paintFreshness();

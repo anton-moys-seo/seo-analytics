@@ -75,6 +75,15 @@
     const query=(search || '').trim().toLocaleLowerCase('ru');
     return [...pages].filter(([url])=>url.toLocaleLowerCase('ru').includes(query)).sort((a,b)=>b[1].clicks-a[1].clicks || a[0].localeCompare(b[0]));
   }
+  const editorialLabels={code:'Код',design:'Дизайн',marketing:'Маркетинг',management:'Управление',education:'Образование',gamedev:'Геймдев',business:'Бизнес',money:'Деньги',cinemusic:'Кино',music:'Музыка',photo:'Проектная фотография',growth:'Развитие',health:'Здоровье',edtech:'EdTech',corptrain:'Корпоративное обучение','skillbox-blog':'Блог Skillbox',glossary:'Глоссарий','topic/history':'Истории','topic/specials':'Спецпроекты',other:'Другие страницы'};
+  const editorialPaths=Object.keys(editorialLabels).filter(key=>key!=='other').sort((a,b)=>b.length-a.length);
+  function editorial(url) {
+    try { const u=new URL(url); if(u.hostname.toLowerCase()!=='skillbox.ru')return 'other';const path=u.pathname.toLowerCase();return editorialPaths.find(key=>path==='/media/'+key || path.startsWith('/media/'+key+'/')) || 'other'; } catch (_) { return 'other'; }
+  }
+  function sortEntries(entries,key,ascending) {
+    const value=v=>key==='ctr' ? (v.impressions ? v.clicks/v.impressions : null) : v[key];
+    return entries.sort((a,b)=>{const x=value(a[1]),y=value(b[1]); if(x===null || y===null) return x===y ? a[0].localeCompare(b[0]) : x===null ? 1 : -1; return (ascending ? x-y : y-x) || a[0].localeCompare(b[0]);});
+  }
   function paginate(entries, page, pageSize) {
     const size=pageSize === 'all' ? Math.max(entries.length,1) : Number(pageSize);
     if (!Number.isSafeInteger(size) || size < 1) throw new RangeError('Invalid page size');
@@ -95,15 +104,19 @@
     const q=s=>root.querySelector(s), field=n=>q('[data-field="'+n+'"]');
     const status=q('.d-status'), content=q('.d-content'), tbody=q('tbody');
     q('details').insertAdjacentHTML('beforebegin', '<section class="d-panel"><h3>Покрытие выгрузки</h3><p class="d-note" data-coverage-summary></p><p class="d-note" data-coverage-source></p><details><summary>Сверка по дням</summary><div class="d-table-wrap"><table><thead><tr><th scope="col">Дата</th><th scope="col">Строк страниц</th><th scope="col">Запросов страниц</th><th scope="col">Пагинация завершена</th><th scope="col">Клики страниц</th><th scope="col">Показы страниц</th><th scope="col">Сверка с итогом</th></tr></thead><tbody data-coverage-body></tbody></table></div></details></section>');
-    let currentPage=1, tableEntries=[];
+    let currentPage=1, tableEntries=[], sortKey='clicks', sortAscending=false;
     q('[data-table-note]').insertAdjacentHTML('beforebegin', '<div class="d-table-actions"><label>Строк на странице<select data-field="page-size"><option value="50">50</option><option value="100">100</option><option value="200">200</option><option value="all">Все</option></select></label><span class="d-note" data-all-warning role="status" aria-live="polite"></span><div class="d-export"><button type="button" data-action="csv">Скачать CSV</button><button type="button" data-action="xlsx">Скачать XLSX</button></div></div><nav class="d-pager" aria-label="Страницы таблицы"><button type="button" data-action="prev">Назад</button><span data-page-indicator aria-live="polite"></span><button type="button" data-action="next">Вперёд</button></nav><p class="d-note" data-export-status role="status" aria-live="polite"></p>');
     const controls=q('.d-controls');
-    controls.insertAdjacentHTML('beforeend', '<label>Метрика графика<select data-field="metric"><option value="clicks">Клики</option><option value="impressions">Показы</option></select></label>');
+    controls.insertAdjacentHTML('beforeend', '<label>Метрика графика<select data-field="metric"><option value="clicks">Клики</option><option value="impressions">Показы</option></select></label><label>Редакция по URL<select data-field="editorial"><option value="">Все редакции</option></select></label>');
+    Object.entries(editorialLabels).forEach(([key,label])=>field('editorial').add(new Option(label,key)));
+    q('.d-table-head').insertAdjacentHTML('beforeend','<label>Группировка<select data-field="group"><option value="pages">Страницы</option><option value="editorial">Редакции по URL</option></select></label>');
+    const headers=tbody.closest('table').querySelectorAll('th');
+    ['clicks','impressions','ctr'].forEach((key,i)=>{headers[i+1].innerHTML='<button type="button" class="d-sort" data-sort="'+key+'">'+['Клики','Показы','CTR'][i]+' <span aria-hidden="true">↕</span></button>'; headers[i+1].setAttribute('aria-sort','none');});
     const results=document.createElement('div'); results.className='d-results';
     while (controls.nextSibling) results.append(controls.nextSibling);
     content.append(results);
     const chart=q('svg'), chartPanel=chart.closest('.d-panel'), chartTitle=chartPanel.querySelector('h3');
-    chart.insertAdjacentHTML('beforebegin', '<p class="d-scroll-hint">На узком экране график можно прокручивать по горизонтали.</p>');
+    chart.insertAdjacentHTML('beforebegin', '<p class="d-scroll-hint">На узком экране график можно прокручивать по горизонтали.</p><p class="d-hover" role="status" aria-live="polite">Наведите на график, чтобы увидеть показатели за интервал.</p>');
     const chartWrap=document.createElement('div'); chartWrap.className='d-chart-wrap'; chartWrap.tabIndex=0;
     chartWrap.setAttribute('role','region'); chartWrap.setAttribute('aria-label','График: горизонтальная прокрутка');
     chart.parentNode.insertBefore(chartWrap,chart); chartWrap.append(chart);
@@ -119,10 +132,12 @@
       }
       results.hidden=false;
       const days=datesBetween(from,to), daily=new Map(data.daily.map(r=>[r.date,r]));
-      const pageRows=data.page_daily.filter(r=>r.date>=from && r.date<=to);
-      const selected=new Map(pageRows.filter(r=>r.url===page).map(r=>[r.date,r]));
+      const section=field('editorial').value;
+      const pageRows=data.page_daily.filter(r=>r.date>=from && r.date<=to && (!section || editorial(r.url)===section));
+      const selected=new Map();
+      pageRows.filter(r=>!page || r.url===page).forEach(r=>{const x=selected.get(r.date)||{clicks:0,impressions:0}; x.clicks+=r.clicks;x.impressions+=r.impressions;selected.set(r.date,x);});
       const covered=new Map(data.coverage.days.map(r=>[r.date,r]));
-      const values=days.map(d=> { const r=page ? selected.get(d) : daily.get(d); return r && (page || r.has_returned_data) ? r : null; });
+      const values=days.map(d=> { const r=(page || section) ? selected.get(d) : daily.get(d); return r && (page || section || r.has_returned_data) ? r : null; });
       const missing=values.filter(v=>!v).length, available=values.length-missing;
       const unmatched=days.filter(d=>covered.get(d)?.totals_match_page_sums === false).length;
       const unchecked=days.filter(d=>!covered.has(d) || covered.get(d).totals_match_page_sums === null).length;
@@ -148,11 +163,16 @@
       const metricName=field('metric').value === 'impressions' ? 'impressions' : 'clicks';
       const metricLabel=metricName === 'clicks' ? 'кликов' : 'показов';
       text(chartTitle,'Динамика '+metricLabel); chart.setAttribute('aria-label','График '+metricLabel+' по выбранному периоду');
-      const groups=new Map(); days.forEach((d,i)=>{const k=bucket(d,field('granularity').value); if(!groups.has(k)) groups.set(k,{sum:0,known:0,missing:0}); const g=groups.get(k); if(values[i]) {g.sum+=values[i][metricName];g.known++;} else g.missing++;});
+      const groups=new Map(); days.forEach((d,i)=>{const k=bucket(d,field('granularity').value); if(!groups.has(k)) groups.set(k,{sum:0,clicks:0,impressions:0,known:0,missing:0,from:d,to:d}); const g=groups.get(k); g.to=d; if(values[i]) {g.sum+=values[i][metricName];g.clicks+=values[i].clicks;g.impressions+=values[i].impressions;g.known++;} else g.missing++;});
       const points=[...groups].map(([date,g])=>({date,...g})); draw(points,metricLabel);
-      text(q('[data-chart-note]'),page?'Выбрана страница. Дни без её строки считаются неизвестными.':'Все страницы: дневные итоги источника.');
+      text(q('[data-chart-note]'),page || section?'Строки страниц по выбранному фильтру. Дни без строк считаются неизвестными; полнота данных Google не гарантирована.':'Все страницы: дневные итоги источника.');
       text(q('[data-chart-caption]'),'На графике: сумма '+metricLabel+'. Неполные интервалы отмечены кружком; интервалы без данных разрывают линию. Доступные значения: '+available+' из '+days.length+' дней.');
-      const entries=tableRows(pageRows,page,field('search').value);
+      let entries=tableRows(pageRows,page,field('search').value);
+      if(field('group').value==='editorial') { const sections=new Map(); entries.forEach(([url,v])=>{const label=editorialLabels[editorial(url)];const total=sections.get(label)||{clicks:0,impressions:0};total.clicks+=v.clicks;total.impressions+=v.impressions;sections.set(label,total);});entries=[...sections]; }
+      entries=sortEntries(entries,sortKey,sortAscending);
+      headers[0].textContent=field('group').value==='editorial'?'Редакция':'Страница';
+      q('.d-table-head h3').textContent=field('group').value==='editorial'?'Редакции':'Страницы';
+      ['clicks','impressions','ctr'].forEach((key,i)=>headers[i+1].setAttribute('aria-sort',key===sortKey?(sortAscending?'ascending':'descending'):'none'));
       tableEntries=entries;
       text(q('[data-all-warning]'),field('page-size').value === 'all' && entries.length > 200 ? 'Показ всех строк ('+num.format(entries.length)+') может замедлить работу страницы. Выберите меньший размер страницы, чтобы ускорить её.' : '');
       const pagination=paginate(entries,currentPage,field('page-size').value);
@@ -161,7 +181,7 @@
       text(q('[data-page-indicator]'),'Страница '+currentPage+' из '+pageCount+' · '+(entries.length?num.format(start+1)+'–'+num.format(end):'0')+' из '+num.format(entries.length));
       q('[data-action="prev"]').disabled=currentPage===1; q('[data-action="next"]').disabled=currentPage===pageCount;
       q('[data-action="csv"]').disabled=!entries.length; q('[data-action="xlsx"]').disabled=!entries.length || !global.DashboardXlsx;
-      text(q('[data-table-note]'),entries.length?'Страниц: '+num.format(entries.length)+'. Данные по страницам могут быть неполными. Экспорт содержит все строки по текущим фильтрам.':'По выбранным условиям строк страниц нет.');
+      text(q('[data-table-note]'),entries.length?'Строк: '+num.format(entries.length)+'. Редакции определяются по пути URL, а не рубрикам CMS; данные по страницам могут быть неполными. Экспорт содержит все строки по текущим фильтрам.':'По выбранным условиям строк страниц нет.');
     }
     function draw(points, metricLabel) {
       const svg=q('svg'); svg.replaceChildren(); const W=800,H=240,left=48,right=12,top=12,bottom=36, max=Math.max(1,...points.map(p=>p.sum));
@@ -171,6 +191,11 @@
       el('path',{d:path,fill:'none',stroke:'#6d45e8','stroke-width':'2'});
       points.forEach((p,i)=>{if(!p.known)return;const x=points.length===1?(left+W-right)/2:left+i*(W-left-right)/(points.length-1),y=top+(H-top-bottom)*(1-p.sum/max);const c=el('circle',{cx:x,cy:y,r:p.missing?4:2,fill:p.missing?'#fff':'#6d45e8',stroke:'#6d45e8'});const title=document.createElementNS(NS,'title');text(title,p.date+' · '+(metricLabel === 'кликов' ? 'Клики' : 'Показы')+': '+num.format(p.sum)+(p.missing?' (неполный интервал)':''));c.append(title);});
       if(points.length){el('text',{x:left,y:H-8},points[0].date);if(points.length>1)el('text',{x:W-right,y:H-8,'text-anchor':'end'},points[points.length-1].date);}
+      const hover=q('.d-hover');
+      const show=i=>{const p=points[i];text(hover,(p.from===p.to?p.from:p.from+' — '+p.to)+' · '+(p.known?'Клики: '+num.format(p.clicks)+' · Показы: '+num.format(p.impressions)+(p.missing?' · неполный интервал':''):'Нет данных'));};
+      const overlay=el('rect',{x:left,y:top,width:W-left-right,height:H-top-bottom,fill:'transparent',tabindex:'0','aria-label':'Наведите указатель или используйте стрелки для просмотра значений'});
+      let focusIndex=0; overlay.addEventListener('pointermove',e=>{const rect=svg.getBoundingClientRect();const x=(e.clientX-rect.left)*W/rect.width;const i=points.length===1?0:Math.round((x-left)*(points.length-1)/(W-left-right));show(Math.max(0,Math.min(points.length-1,i)));});
+      overlay.addEventListener('focus',()=>show(focusIndex));overlay.addEventListener('keydown',e=>{if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return;e.preventDefault();focusIndex=Math.max(0,Math.min(points.length-1,focusIndex+(e.key==='ArrowRight'?1:-1)));show(focusIndex);});
     }
     async function reload() {
       const id=++request; data=null;currentPage=1;tableEntries=[];content.hidden=true;status.hidden=false;status.className='d-status';text(status,'Загрузка данных...');
@@ -184,7 +209,7 @@
     }
     function download(kind) {
       if (!data || !tableEntries.length) return;
-      const headers=['URL','Клики','Показы','CTR (доля)','Период с (YYYY-MM-DD)','Период по (YYYY-MM-DD)'];
+      const headers=[field('group').value==='editorial'?'Редакция':'URL','Клики','Показы','CTR (доля)','Период с (YYYY-MM-DD)','Период по (YYYY-MM-DD)'];
       const rows=exportRows(tableEntries,field('from').value,field('to').value);
       const message=q('[data-export-status]');
       try {
@@ -201,7 +226,7 @@
       } catch (_) { text(message,'Не удалось сформировать файл.'); }
     }
     const onChange=event=>{if (!event.target.matches('[data-field]')) return; currentPage=1; text(q('[data-export-status]'),''); render();};
-    const onClick=event=>{const button=event.target.closest('[data-action]'); if (!button || !root.contains(button)) return; const action=button.dataset.action;
+    const onClick=event=>{const sort=event.target.closest('[data-sort]'); if(sort && root.contains(sort)){const key=sort.dataset.sort;sortAscending=sortKey===key ? !sortAscending : false;sortKey=key;currentPage=1;render();return;} const button=event.target.closest('[data-action]'); if (!button || !root.contains(button)) return; const action=button.dataset.action;
       if (action === 'csv' || action === 'xlsx') {download(action); return;}
       if (action === 'prev' || action === 'next') {currentPage+=action === 'prev' ? -1 : 1; render(); if (button.disabled) {const indicator=q('[data-page-indicator]'); indicator.tabIndex=-1; indicator.focus();}}
     };

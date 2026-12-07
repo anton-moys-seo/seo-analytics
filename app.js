@@ -42,8 +42,8 @@ window.loadJSON = async function loadJSON(name, options = {}) {
   }
   const response = await fetch(name + '.enc', { cache: 'no-store' });
   if (response.status === 404) {
-    // Discover допускается только в зашифрованном пакете, без открытого fallback.
-    if (name === 'discover.json') throw new Error('404');
+    // Эти отчёты доступны только в зашифрованном пакете, без открытого fallback.
+    if (['discover.json', 'media-summary.json', 'llm-leads.json'].includes(name)) throw new Error('404');
     // Локальная разработка без шифрования.
     const plain = await fetch(name, { cache: 'no-store' });
     if (!plain.ok) throw new Error(String(plain.status));
@@ -1372,6 +1372,11 @@ function renderMediaNow() {
   if (window.MediaPlan) MediaPlan.render();
   const planJump = document.querySelector('[data-media-jump="media-plan-card"]');
   if (planJump) planJump.disabled = $('#media-plan-card').hidden;
+  document.querySelectorAll('[data-media-jump]').forEach((button) => {
+    const target = document.getElementById(button.dataset.mediaJump);
+    button.disabled = !target || target.hidden;
+    button.title = button.disabled ? 'Недоступно для выбранного медиапроекта' : '';
+  });
 }
 
 function setupMediaControls() {
@@ -1408,7 +1413,7 @@ function loadUrlState() {
   };
   const leads = context('leads'), media = context('media');
   const dateParam = (source, name) => /^\d{4}-\d{2}-\d{2}$/.test(source.get(name) || '') ? source.get(name) : null;
-  if (['leads', 'products-sf-cd', 'integrations', 'media', 'updates-all', 'experiment', 'forecast'].includes(params.get('view'))) state.view = params.get('view');
+  if (['leads', 'products-sf-cd', 'integrations', 'media', 'media-summary', 'updates-all', 'experiment', 'forecast'].includes(params.get('view'))) state.view = params.get('view');
   if (state.data.leads.entities.some((item) => item.id === leads.get('lead'))) state.leadId = leads.get('lead');
   if (leads.get('page')) {
     const entity = state.data.leads.entities.find((item) => item.id === state.leadId);
@@ -1452,7 +1457,7 @@ function updateUrl() {
     params.set('to', state.mediaTo);
     if (state.planPeriod) params.set('plan', state.planPeriod);
     if (state.planView !== 'cum') params.set('planView', state.planView);
-  } else {
+  } else if (state.view !== 'media-summary') {
     params.set('lead', state.leadId);
     if (state.leadPage !== 'all') params.set('page', state.leadPage);
     params.set('grain', state.leadGranularity);
@@ -1471,7 +1476,7 @@ function activateView(target, syncUrl = true) {
   state.view = target;
   if (target !== 'media') window.DiscoverBridge?.sync({ view: target, project: state.mediaId, ready: Boolean(state.data) });
   if (state.data?.meta?.asOf) $('#as-of').textContent = `Данные по ${formatDate(state.data.meta.asOf)}`;
-  const isMedia = ['media', 'updates-all'].includes(target);
+  const isMedia = ['media', 'media-summary', 'updates-all'].includes(target);
   const isLeads = ['leads', 'products-sf-cd', 'integrations'].includes(target);
   document.querySelectorAll('.section-tabs .tab-button').forEach((button) => {
     const active = button.dataset.target === (isMedia ? 'media' : isLeads ? 'leads' : target);
@@ -1494,8 +1499,10 @@ function activateView(target, syncUrl = true) {
   if (target === 'products-sf-cd') { if (window.ensureProductsSfCd) window.ensureProductsSfCd(); }
   else if (target === 'integrations') { if (window.ensureIntegrations) window.ensureIntegrations(); }
   else if (target === 'updates-all') { if (window.ensureUpdatesAll) window.ensureUpdatesAll(); }
+  else if (target === 'media-summary') { if (window.ensureMediaSummary) window.ensureMediaSummary(); }
   else if (target === 'experiment') { if (window.renderExperiment) window.renderExperiment(); }
   else if (target === 'media') renderMedia();
+  else if (target === 'leads') { renderLead(); renderDirection(); window.ensureLeadChannels?.(); }
   else if (target === 'forecast') renderForecast();
   else { renderLead(); renderDirection(); }
   if (syncUrl) updateUrl();
