@@ -25,6 +25,7 @@
 (function (global) {
   'use strict';
   const NS = 'http://www.w3.org/2000/svg';
+  let nextChartId = 0;
   const num = new Intl.NumberFormat('ru-RU', {maximumFractionDigits: 0});
   const pct = new Intl.NumberFormat('ru-RU', {style:'percent', maximumFractionDigits: 2});
   const text = (node, value) => { node.textContent = value; };
@@ -115,11 +116,13 @@
     const results=document.createElement('div'); results.className='d-results';
     while (controls.nextSibling) results.append(controls.nextSibling);
     content.append(results);
-    const chart=q('svg'), chartPanel=chart.closest('.d-panel'), chartTitle=chartPanel.querySelector('h3');
-    chart.insertAdjacentHTML('beforebegin', '<p class="d-scroll-hint">На узком экране график можно прокручивать по горизонтали.</p><p class="d-hover" role="status" aria-live="polite">Наведите на график, чтобы увидеть показатели за интервал.</p>');
-    const chartWrap=document.createElement('div'); chartWrap.className='d-chart-wrap'; chartWrap.tabIndex=0;
-    chartWrap.setAttribute('role','region'); chartWrap.setAttribute('aria-label','График: горизонтальная прокрутка');
+    const chart=q('svg'), chartPanel=chart.closest('.d-panel'), chartTitle=chartPanel.querySelector('h3'), chartId=++nextChartId;
+    chartPanel.classList.add('d-chart-panel');
+    chart.insertAdjacentHTML('beforebegin', '<div class="d-legend"><span class="d-legend-line"></span><span data-legend-label>Клики</span></div>');
+    const chartWrap=document.createElement('div'); chartWrap.className='d-chart-wrap';
     chart.parentNode.insertBefore(chartWrap,chart); chartWrap.append(chart);
+    chartWrap.insertAdjacentHTML('beforeend', '<div class="d-tooltip" role="tooltip" hidden></div>');
+    chartWrap.insertAdjacentHTML('afterend', '<p class="d-hover" role="status" aria-live="polite"></p><p class="d-chart-instruction">Точки: ← → · Home / End · Esc. На телефоне коснитесь графика.</p>');
     q('.d-table-head .d-note').textContent += ' На узком экране таблицу можно прокручивать по горизонтали.';
     const coverageSummary=q('[data-coverage-body]').closest('details').querySelector('summary');
     coverageSummary.insertAdjacentHTML('afterend', '<p class="d-scroll-hint">На узком экране таблицу можно прокручивать по горизонтали.</p>');
@@ -162,7 +165,7 @@
       text(q('[data-kpi="clicks"]'),available?num.format(clicks):'—'); text(q('[data-kpi="impressions"]'),available?num.format(impressions):'—'); text(q('[data-kpi="ctr"]'),available && impressions?pct.format(clicks/impressions):'—');
       const metricName=field('metric').value === 'impressions' ? 'impressions' : 'clicks';
       const metricLabel=metricName === 'clicks' ? 'кликов' : 'показов';
-      text(chartTitle,'Динамика '+metricLabel); chart.setAttribute('aria-label','График '+metricLabel+' по выбранному периоду');
+      text(chartTitle,'Динамика '+metricLabel); text(q('[data-legend-label]'),metricName === 'clicks' ? 'Клики' : 'Показы'); chart.setAttribute('aria-label','График '+metricLabel+' по выбранному периоду. Стрелки влево и вправо выбирают интервал.');
       const groups=new Map(); days.forEach((d,i)=>{const k=bucket(d,field('granularity').value); if(!groups.has(k)) groups.set(k,{sum:0,clicks:0,impressions:0,known:0,missing:0,from:d,to:d}); const g=groups.get(k); g.to=d; if(values[i]) {g.sum+=values[i][metricName];g.clicks+=values[i].clicks;g.impressions+=values[i].impressions;g.known++;} else g.missing++;});
       const points=[...groups].map(([date,g])=>({date,...g})); draw(points,metricLabel);
       text(q('[data-chart-note]'),page || section?'Строки страниц по выбранному фильтру. Дни без строк считаются неизвестными; полнота данных Google не гарантирована.':'Все страницы: дневные итоги источника.');
@@ -184,18 +187,34 @@
       text(q('[data-table-note]'),entries.length?'Строк: '+num.format(entries.length)+'. Редакции определяются по пути URL, а не рубрикам CMS; данные по страницам могут быть неполными. Экспорт содержит все строки по текущим фильтрам.':'По выбранным условиям строк страниц нет.');
     }
     function draw(points, metricLabel) {
-      const svg=q('svg'); svg.replaceChildren(); const W=800,H=240,left=48,right=12,top=12,bottom=36, max=Math.max(1,...points.map(p=>p.sum));
-      function el(tag,attrs,t){const n=document.createElementNS(NS,tag);Object.entries(attrs).forEach(([k,v])=>n.setAttribute(k,v));if(t!==undefined)text(n,t);svg.append(n);return n;}
-      [0,.5,1].forEach(f=>{const y=top+(H-top-bottom)*(1-f);el('line',{x1:left,y1:y,x2:W-right,y2:y,stroke:'#e3e2eb'});el('text',{x:left-6,y:y+4,'text-anchor':'end'},num.format(max*f));});
-      let path=''; points.forEach((p,i)=>{if(!p.known){path+=' ';return;}const x=points.length===1?(left+W-right)/2:left+i*(W-left-right)/(points.length-1),y=top+(H-top-bottom)*(1-p.sum/max);path+=(path && !path.endsWith(' ') ? ' L':' M')+x+','+y;});
-      el('path',{d:path,fill:'none',stroke:'#6d45e8','stroke-width':'2'});
-      points.forEach((p,i)=>{if(!p.known)return;const x=points.length===1?(left+W-right)/2:left+i*(W-left-right)/(points.length-1),y=top+(H-top-bottom)*(1-p.sum/max);const c=el('circle',{cx:x,cy:y,r:p.missing?4:2,fill:p.missing?'#fff':'#6d45e8',stroke:'#6d45e8'});const title=document.createElementNS(NS,'title');text(title,p.date+' · '+(metricLabel === 'кликов' ? 'Клики' : 'Показы')+': '+num.format(p.sum)+(p.missing?' (неполный интервал)':''));c.append(title);});
-      if(points.length){el('text',{x:left,y:H-8},points[0].date);if(points.length>1)el('text',{x:W-right,y:H-8,'text-anchor':'end'},points[points.length-1].date);}
-      const hover=q('.d-hover');
-      const show=i=>{const p=points[i];text(hover,(p.from===p.to?p.from:p.from+' — '+p.to)+' · '+(p.known?'Клики: '+num.format(p.clicks)+' · Показы: '+num.format(p.impressions)+(p.missing?' · неполный интервал':''):'Нет данных'));};
-      const overlay=el('rect',{x:left,y:top,width:W-left-right,height:H-top-bottom,fill:'transparent',tabindex:'0','aria-label':'Наведите указатель или используйте стрелки для просмотра значений'});
-      let focusIndex=0; overlay.addEventListener('pointermove',e=>{const rect=svg.getBoundingClientRect();const x=(e.clientX-rect.left)*W/rect.width;const i=points.length===1?0:Math.round((x-left)*(points.length-1)/(W-left-right));show(Math.max(0,Math.min(points.length-1,i)));});
-      overlay.addEventListener('focus',()=>show(focusIndex));overlay.addEventListener('keydown',e=>{if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return;e.preventDefault();focusIndex=Math.max(0,Math.min(points.length-1,focusIndex+(e.key==='ArrowRight'?1:-1)));show(focusIndex);});
+      const svg=chart; svg.replaceChildren();
+      const W=Math.max(280,Math.round(chartWrap.getBoundingClientRect().width) || 800), H=W<600?310:340, left=72,right=24,top=52,bottom=42, innerW=W-left-right,innerH=H-top-bottom;
+      svg.setAttribute('viewBox',`0 0 ${W} ${H}`); svg.setAttribute('tabindex','0');
+      const raw=Math.max(1,...points.filter(p=>p.known).map(p=>p.sum)), targetStep=Math.max(1,raw/4), magnitude=Math.pow(10,Math.floor(Math.log10(targetStep))), step=[1,2,5,10].map(v=>v*magnitude).find(v=>v>=targetStep), max=Math.ceil(raw/step)*step;
+      const x=i=>left+(points.length===1?innerW/2:i*innerW/(points.length-1)), y=v=>top+innerH-v/max*innerH;
+      const compact=v=>v>=1000000 ? (v/1000000).toLocaleString('ru-RU',{maximumFractionDigits:1})+' млн' : v>=1000 ? (v/1000).toLocaleString('ru-RU',{maximumFractionDigits:1})+' тыс.' : num.format(v);
+      function el(tag,attrs,t,parent=svg){const n=document.createElementNS(NS,tag);Object.entries(attrs).forEach(([k,v])=>n.setAttribute(k,v));if(t!==undefined)text(n,t);parent.append(n);return n;}
+      el('text',{class:'d-axis-label',x:left,y:15},metricLabel === 'кликов'?'Клики':'Показы');
+      const defs=el('defs',{}), gradient=el('linearGradient',{id:'d-area-'+chartId,x1:'0',y1:'0',x2:'0',y2:'1'},undefined,defs);
+      el('stop',{offset:'0','stop-color':'#3D3BFF','stop-opacity':'.22'},undefined,gradient);el('stop',{offset:'1','stop-color':'#3D3BFF','stop-opacity':'0'},undefined,gradient);
+      for(let tick=0;tick<=Math.round(max/step);tick++){const v=tick*step, yy=y(v);el('line',{class:'d-grid-line',x1:left,y1:yy,x2:W-right,y2:yy});el('text',{class:'d-axis-label',x:left-12,y:yy+4,'text-anchor':'end'},compact(v));}
+      el('line',{class:'d-axis-line',x1:left,y1:top,x2:left,y2:top+innerH});el('line',{class:'d-axis-line',x1:left,y1:top+innerH,x2:W-right,y2:top+innerH});
+      const tickStep=Math.max(1,Math.ceil((points.length-1)/(W<700?4:8))), indexes=[];for(let i=0;i<points.length;i+=tickStep) indexes.push(i);
+      if(indexes[indexes.length-1]!==points.length-1){if(indexes.length>1 && points.length-1-indexes[indexes.length-1]<tickStep*.65)indexes.pop();indexes.push(points.length-1);}
+      indexes.forEach(i=>{el('line',{class:'d-axis-line',x1:x(i),y1:top+innerH,x2:x(i),y2:top+innerH+6});el('text',{class:'d-axis-label',x:x(i),y:H-20,'text-anchor':'middle'},points[i].date.slice(8,10)+'.'+points[i].date.slice(5,7));});
+      let path='', run=[], area=''; const flush=()=>{if(run.length>1)area+='M'+run.map(i=>x(i)+','+y(points[i].sum)).join(' L')+' L'+x(run[run.length-1])+','+(top+innerH)+' L'+x(run[0])+','+(top+innerH)+' Z ';run=[];};
+      points.forEach((p,i)=>{if(!p.known){flush();return;} path+=(run.length?' L':' M')+x(i)+','+y(p.sum);run.push(i);});flush();
+      el('path',{d:area,fill:'url(#d-area-'+chartId+')'});el('path',{class:'d-line-primary',d:path});
+      points.forEach((p,i)=>{if(p.known && (p.missing || (!points[i-1]?.known && !points[i+1]?.known)))el('circle',{class:p.missing?'d-partial-point':'d-point',cx:x(i),cy:y(p.sum),r:5});});
+      const last=points.map(p=>p.known).lastIndexOf(true);if(last>=0 && !points[last].missing){el('circle',{class:'d-last-dot',cx:x(last),cy:y(points[last].sum),r:6});}
+      const hoverLine=el('line',{class:'d-hover-line',x1:0,x2:0,y1:top,y2:top+innerH,visibility:'hidden'}), hoverPoint=el('circle',{class:'d-point',r:5,visibility:'hidden'});
+      const overlay=el('rect',{x:left,y:top,width:innerW,height:innerH,fill:'transparent',class:'d-hit-area'}), hover=q('.d-hover'), tooltip=q('.d-tooltip');tooltip.hidden=true;
+      let selected=points.length-1;
+      const show=(i,event)=>{selected=i;const p=points[i], message=(p.from===p.to?p.from:p.from+' — '+p.to)+' · '+(p.known?'Клики: '+num.format(p.clicks)+' · Показы: '+num.format(p.impressions)+(p.missing?' · неполный интервал':''):'Нет данных');text(hover,message);text(tooltip,message);hoverLine.setAttribute('x1',x(i));hoverLine.setAttribute('x2',x(i));hoverLine.setAttribute('visibility','visible');hoverPoint.setAttribute('visibility',p.known?'visible':'hidden');if(p.known){hoverPoint.setAttribute('cx',x(i));hoverPoint.setAttribute('cy',y(p.sum));}tooltip.hidden=!event || event.pointerType==='touch';if(!tooltip.hidden){const rect=chartWrap.getBoundingClientRect();tooltip.style.left=Math.max(0,Math.min(rect.width-tooltip.offsetWidth,event.clientX-rect.left+16))+'px';tooltip.style.top=Math.max(0,event.clientY-rect.top-tooltip.offsetHeight-12)+'px';}};
+      const pointer=e=>{const rect=svg.getBoundingClientRect(), pos=(e.clientX-rect.left)*W/rect.width;show(points.length===1?0:Math.max(0,Math.min(points.length-1,Math.round((pos-left)*(points.length-1)/innerW))),e);};
+      overlay.addEventListener('pointermove',pointer);overlay.addEventListener('pointerdown',pointer);overlay.addEventListener('pointerleave',()=>{tooltip.hidden=true;hoverLine.setAttribute('visibility','hidden');hoverPoint.setAttribute('visibility','hidden');});
+      svg.onfocus=()=>show(selected);svg.onkeydown=e=>{if(!['ArrowLeft','ArrowRight','Home','End','Escape'].includes(e.key))return;e.preventDefault();if(e.key==='Escape'){tooltip.hidden=true;hoverLine.setAttribute('visibility','hidden');hoverPoint.setAttribute('visibility','hidden');return;}show(e.key==='Home'?0:e.key==='End'?points.length-1:Math.max(0,Math.min(points.length-1,selected+(e.key==='ArrowRight'?1:-1))));};
+      const p=points[selected];text(hover,(p.from===p.to?p.from:p.from+' — '+p.to)+' · '+(p.known?(metricLabel === 'кликов'?'Клики: ':'Показы: ')+num.format(p.sum)+(p.missing?' · неполный интервал':''):'Нет данных'));
     }
     async function reload() {
       const id=++request; data=null;currentPage=1;tableEntries=[];content.hidden=true;status.hidden=false;status.className='d-status';text(status,'Загрузка данных...');
@@ -230,8 +249,9 @@
       if (action === 'csv' || action === 'xlsx') {download(action); return;}
       if (action === 'prev' || action === 'next') {currentPage+=action === 'prev' ? -1 : 1; render(); if (button.disabled) {const indicator=q('[data-page-indicator]'); indicator.tabIndex=-1; indicator.focus();}}
     };
-    root.addEventListener('input',onChange);root.addEventListener('change',onChange);root.addEventListener('click',onClick);reload();
-    return {reload,destroy(){disposed=true;request++;root.removeEventListener('input',onChange);root.removeEventListener('change',onChange);root.removeEventListener('click',onClick);root.replaceChildren();}};
+    const onResize=()=>{if(data && !content.hidden)render();};
+    root.addEventListener('input',onChange);root.addEventListener('change',onChange);root.addEventListener('click',onClick);global.addEventListener('resize',onResize);reload();
+    return {reload,destroy(){disposed=true;request++;root.removeEventListener('input',onChange);root.removeEventListener('change',onChange);root.removeEventListener('click',onClick);global.removeEventListener('resize',onResize);root.replaceChildren();}};
   }
   global.DiscoverUI={mount, tableRows, paginate, exportRows, csv};
 })(window);

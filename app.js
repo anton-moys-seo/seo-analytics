@@ -720,9 +720,10 @@ function renderLeadBlog(entity) {
   const card = $('#lead-blog-card');
   const site = state.blog && state.blog.sites ? state.blog.sites[entity.id] : null;
   const blogGroup = blogGroupOf(entity);
-  if (!blogGroup || !site || !state.blog) { card.hidden = true; return; }
-  if (state.blog.dates.length !== entity.dates.length) { card.hidden = true; return; }
-  card.hidden = false;
+  const available = Boolean(blogGroup && site && state.blog?.dates.length === entity.dates.length);
+  card.hidden = !available;
+  $('[data-lead-jump="lead-blog-card"]').hidden = !available;
+  if (!available) return;
   const idx = rangeIndexes(entity.dates, state.leadFrom, state.leadTo);
   const visits = sum(idx.map((i) => site.visits[i]));
   const blogLeads = sum(idx.map((i) => blogGroup.fact[i]));
@@ -1511,8 +1512,9 @@ function activateView(target, syncUrl = true) {
 }
 
 function setupTabs() {
-  document.querySelectorAll('[data-media-jump]').forEach((button) => button.addEventListener('click', () => {
-    const target = document.getElementById(button.dataset.mediaJump);
+  // Use in-page buttons so navigation never replaces the private key in the URL fragment.
+  document.querySelectorAll('[data-media-jump], [data-lead-jump]').forEach((button) => button.addEventListener('click', () => {
+    const target = document.getElementById(button.dataset.mediaJump || button.dataset.leadJump);
     if (!target || target.hidden) return;
     target.setAttribute('tabindex', '-1'); target.focus({ preventScroll: true });
     target.scrollIntoView({ block: 'start', behavior: 'instant' });
