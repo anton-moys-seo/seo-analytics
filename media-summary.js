@@ -70,8 +70,22 @@
   }
 
   // Значения одного показателя по месяцам для раздела и поисковой системы.
+  // Проект отчёта: Skillbox Media (корневые rows) или дополнительный проект из data.projects.
+  function currentProject() {
+    const id = document.getElementById('ms-project')?.value || 'skillbox-media';
+    const extra = id !== 'skillbox-media' ? data?.projects?.[id] : null;
+    if (extra) return {id, label: extra.label, host: extra.host, counter: extra.counter, sections: extra.sections, rows: extra.rows, subdomain: true};
+    return {id: 'skillbox-media', label: 'Skillbox Media', host: 'skillbox.ru/media', counter: 45205785, sections, rows: data.rows, subdomain: false};
+  }
+  const sectionLabel = section => currentProject().sections[section] || section;
   function rowsFor(section, engine) {
-    return new Map(data.rows.filter(row => row.section === section && row.search_engine === engine).map(row => [row.month, row]));
+    return new Map(currentProject().rows.filter(row => row.section === section && row.search_engine === engine).map(row => [row.month, row]));
+  }
+  function fillSections() {
+    const sel = document.getElementById('ms-section'), previous = sel.value;
+    sel.replaceChildren();
+    Object.entries(currentProject().sections).forEach(([v,t]) => sel.add(new Option(t,v)));
+    sel.value = [...sel.options].some(o => o.value === previous) ? previous : 'all';
   }
   function metrikaValues(row) {
     const m = row?.metrika;
@@ -174,7 +188,7 @@
     const field = group.fields.find(([k]) => k === key) || group.fields[0];
     const heading = element('div', undefined, 'card-heading ms-chart-heading');
     const copy = element('div');
-    copy.append(element('h3', 'Динамика: ' + field[1]), element('p', sections[section] + ' · ' + group.label.replace(' (только Google)', '') + ' · по месяцам', 'ms-note'));
+    copy.append(element('h3', 'Динамика: ' + field[1]), element('p', sectionLabel(section) + ' · ' + group.label.replace(' (только Google)', '') + ' · по месяцам', 'ms-note'));
     heading.append(copy);
     const controls = element('div', undefined, 'controls-row chart-controls ms-chart-controls');
     const metricLabel = element('label', undefined, 'select-control project-control');
@@ -208,7 +222,9 @@
     heading.append(legend);
     const notes = [];
     if (group.id === 'search') notes.push('Помесячные показатели выдачи есть только у Google Search Console. Вебмастер по API отдаёт лишь последние 14 дней, поэтому линии Яндекса здесь нет.');
-    if (group.id === 'keys') notes.push(section === 'all' ? 'Keys.so хранит помесячную историю только по домену: линии показывают весь skillbox.ru (на Media приходится 95–98% ключей).' : 'Для разделов Keys.so не хранит историю: точки появятся по мере ежемесячных снимков. Динамика по всему домену — в разделе «Всё Skillbox Media».');
+    const project = currentProject();
+    if (group.id === 'keys') notes.push(section !== 'all' ? 'Для разделов Keys.so не хранит историю: точки появятся по мере ежемесячных снимков. Помесячная динамика — в разделе «' + project.sections.all + '».'
+      : project.subdomain ? 'Помесячная история Keys.so по поддомену ' + project.host + '.' : 'Keys.so хранит помесячную историю только по домену: линии показывают весь skillbox.ru (на Media приходится 95–98% ключей).');
     if (field[0] === 'position') notes.push('Чем меньше позиция, тем лучше.');
     if (field[0] === 'users') notes.push('Посетители за семплированный месяц — оценка Метрики по выборке.');
     notes.forEach(n => article.append(element('p', n, 'ms-note')));
@@ -216,7 +232,7 @@
     host.id = 'ms-chart';
     host.setAttribute('aria-label', 'Динамика показателя «' + field[1] + '» по месяцам');
     article.append(host);
-    return {article, draw: () => renderChart(host, months, series, 'График: ' + field[1] + ', ' + sections[section])};
+    return {article, draw: () => renderChart(host, months, series, 'График: ' + field[1] + ', ' + sectionLabel(section))};
   }
 
   function render() {
@@ -226,6 +242,7 @@
     const section = document.getElementById('ms-section').value;
     const engine = document.getElementById('ms-engine').value;
     const month = document.getElementById('ms-month').value;
+    const project = currentProject();
     const byMonth = rowsFor(section, engine);
     const snapshot = [...byMonth.values()].map(row => row.keys_current).filter(item => item && item.values)
       .sort((a,b) => String(b.observed_at || '').localeCompare(String(a.observed_at || '')))[0];
@@ -244,10 +261,10 @@
     const notes = ['Выбранный месяц выделен. Прочерк означает, что показатель недоступен или не подтверждён.'];
     if (engine === 'yandex') notes.push('Яндекс Вебмастер по API отдаёт статистику страниц только за последние 14 дней, помесячной истории в нём нет. Поэтому по Яндексу показаны данные Яндекс Метрики: визиты из поиска Яндекса на страницы раздела.');
     const chart = chartCard(section, engine);
-    const report = makeTable('Месячный отчёт: ' + sections[section] + ', ' + engines[engine], notes, groups, monthlyRows);
+    const report = makeTable('Месячный отчёт: ' + project.label + (section === 'all' ? '' : ' · ' + sectionLabel(section)) + ', ' + engines[engine], notes, groups, monthlyRows);
     const method = element('details', undefined, 'plan-method ms-method');
     method.append(element('summary', 'Как собраны данные'),
-      element('p', 'Метрика: счётчик 45205785, страница входа содержит путь раздела, поисковая система по последнему значимому переходу (кросс-девайс), Europe/Moscow, accuracy=full. Если Метрика семплирует месяц целиком, он собирается из несемплированных частей: визиты и визиты роботов складываются, отказы, глубина и время взвешиваются по визитам. Посетителей нельзя сложить из частей, поэтому для таких месяцев это оценка Метрики по выборке (помечено «≈»).'),
+      element('p', 'Метрика: счётчик ' + project.counter + ', страница входа содержит ' + project.host + ' и путь раздела, поисковая система по последнему значимому переходу (кросс-девайс), Europe/Moscow, accuracy=full. Если Метрика семплирует месяц целиком, он собирается из несемплированных частей: визиты и визиты роботов складываются, отказы, глубина и время взвешиваются по визитам. Посетителей нельзя сложить из частей, поэтому для таких месяцев это оценка Метрики по выборке (помечено «≈»).'),
       element('p', engine === 'google' ? 'Search Console: финальные данные веб-поиска, итог по страницам, America/Los_Angeles. Средняя позиция клика недоступна.' : 'Вебмастер: API query-analytics хранит только скользящее окно в 14 дней, поэтому помесячные показы, клики и позиции Яндекса недоступны.'));
     report.append(method);
     root.replaceChildren(chart.article, report);
@@ -257,9 +274,10 @@
     const keysRows = [{label: 'Срез ' + date, current: true, values: [snapshot?.values]}]
       .concat(data.meta.months.slice().reverse().map(m => ({label: monthLabel(m), selected: m === month, values: [keysValues(byMonth.get(m))]})));
     const keysNotes = [(engine === 'google' ? 'База Keys.so: Google, Москва.' : 'База Keys.so: Яндекс, Москва.') + ' Период тот же, что в таблице выше.',
-      section === 'all'
-        ? 'Помесячные значения — история Keys.so по домену skillbox.ru целиком: для папок Keys.so историю не хранит. На /media/ приходится 95–98% ключей домена. Первая строка — текущий срез только по /media/.'
-        : 'Для разделов Keys.so хранит только текущий срез (первая строка), поэтому прошлые месяцы пусты. С декабря 2026 срез сохраняется ежемесячно, и таблица будет заполняться. Помесячная динамика по всему домену — в разделе «Всё Skillbox Media».'];
+      section !== 'all'
+        ? 'Для разделов Keys.so хранит только текущий срез (первая строка), поэтому прошлые месяцы пусты. С декабря 2026 срез сохраняется ежемесячно, и таблица будет заполняться. Помесячная динамика — в разделе «' + project.sections.all + '».'
+        : project.subdomain ? 'Помесячные значения — история Keys.so по поддомену ' + project.host + '. Первая строка — текущий срез.'
+        : 'Помесячные значения — история Keys.so по домену skillbox.ru целиком: для папок Keys.so историю не хранит. На /media/ приходится 95–98% ключей домена. Первая строка — текущий срез только по /media/.'];
     root.append(makeTable('Keys.so по месяцам', keysNotes, [{label:'Keys.so',fields:keysFields}], keysRows, 'Месяц'));
     chart.draw();
   }
@@ -274,6 +292,9 @@
       const months = document.getElementById('ms-month'); months.replaceChildren();
       data.meta.months.slice().reverse().forEach(m => months.add(new Option(monthLabel(m),m)));
       months.value = data.meta.full_month;
+      const projectSelect = document.getElementById('ms-project');
+      if (projectSelect) [...projectSelect.options].forEach(o => { o.disabled = o.value !== 'skillbox-media' && !data.projects?.[o.value]; });
+      fillSections();
       loaded = true; status.textContent = ''; render();
     } catch (e) { status.textContent = 'Не удалось загрузить отчёт. Попробуйте открыть вкладку ещё раз.'; }
     finally { loading = false; }
@@ -282,6 +303,7 @@
     const sel = document.getElementById('ms-section'); if (!sel) return;
     Object.entries(sections).forEach(([v,t]) => sel.add(new Option(t,v)));
     sel.addEventListener('change',render);
+    document.getElementById('ms-project')?.addEventListener('change', () => { if (!data) return; fillSections(); render(); });
     document.getElementById('ms-engine').addEventListener('change',render);
     document.getElementById('ms-month').addEventListener('change',render);
     const columns = document.getElementById('ms-columns');
