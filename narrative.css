@@ -85,6 +85,18 @@ h1,h2,h3{letter-spacing:-.03em}
 #media-summary .ms-report-table tbody tr.ms-selected th,#media-summary .ms-report-table tbody tr.ms-selected td{background:color-mix(in srgb,var(--primary) 10%,var(--surface));font-weight:600}
 .ms-report-wrap:focus-visible{outline:2px solid var(--primary);outline-offset:var(--space-1)}
 .ms-method{margin-top:var(--space-4)}
+.ms-chart-card{margin-top:var(--space-5)}
+.ms-chart-heading{align-items:flex-start;gap:var(--space-4)}
+.ms-chart-heading .ms-note{margin:var(--space-2) 0 0}
+.ms-chart-controls{margin:var(--space-4) 0 var(--space-2);align-items:flex-end;gap:var(--space-4)}
+.ms-chart-controls .select-control{min-width:260px;max-width:360px}
+.ms-compare{display:flex;align-items:center;gap:var(--space-2);min-height:44px;font-size:14px;font-weight:500;cursor:pointer}
+.ms-compare input{width:18px;height:18px;margin:0;accent-color:var(--primary)}
+.ms-chart{min-height:0;margin-top:var(--space-3)}
+.ms-chart .empty{padding:var(--space-6) var(--space-4);background:var(--surface);border-radius:var(--radius-sm)}
+.ms-readout{min-height:1.5em;margin:var(--space-2) 0 0;font-size:13px}
+#media-summary .ms-report-table tbody tr.ms-current th,#media-summary .ms-report-table tbody tr.ms-current td{font-weight:600;border-bottom:2px solid var(--text)}
+@media (max-width:640px){.ms-chart-controls .select-control{min-width:0;max-width:none;width:100%}}
 #lc-sources .lc-sources-table{min-width:0}
 .lc-sources-table td{text-align:right;font-variant-numeric:tabular-nums}
 .media-jump{display:flex;align-items:center;gap:var(--space-2);margin:0 0 var(--space-6);padding:var(--space-4);background:var(--surface);border-radius:var(--radius-lg);flex-wrap:wrap}

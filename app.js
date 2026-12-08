@@ -1157,11 +1157,32 @@ function archivedCohortRows(dataset) {
   }
   return index;
 }
+function glossaryData() {
+  const g = state.data?.mediaGlossary;
+  return g && g.version === 1 && Array.isArray(g.dates) && g.sections && typeof g.sections === 'object' && g.sections['Все /media/'] ? g : null;
+}
+function glossarySeries(project, sectionName, search) {
+  const g = glossaryData();
+  const empty = () => project.dates.map(() => null);
+  if (!g) return { seo: empty(), direct: empty() };
+  const positions = new Map(g.dates.map((date, i) => [date, i]));
+  const total = g.sections['Все /media/'];
+  // В редакции без терминов глоссария визитов нет: ноль там, где общий ряд измерен.
+  const record = g.sections[sectionName] || null;
+  const align = (key) => project.dates.map((date) => {
+    const i = positions.get(date);
+    if (i === undefined || !Number.isFinite(total.all?.[i])) return null;
+    if (!record) return 0;
+    const value = record[key]?.[i];
+    return Number.isFinite(value) ? value : null;
+  });
+  return { seo: align(search), direct: search === 'all' ? align('direct') : empty() };
+}
 function mediaSeriesFor(project, sectionName, selection = {}) {
   const type = project.id === 'skillbox-media' ? (selection.type ?? state.mediaType) : 'all';
   const search = selection.search ?? state.mediaSearch;
-  // Срез «Словарь» нельзя показывать до подтверждения состава и источника классификации.
-  if (type === 'glossary') return { seo: project.dates.map(() => null), direct: project.dates.map(() => null) };
+  // «Словарь»: материалы из списка https://skillbox.ru/media/glossary/ (отдельный корень mediaGlossary).
+  if (type === 'glossary') return glossarySeries(project, sectionName, search);
   if (project.id === 'skillbox-media' && ['news', 'articles'].includes(type)) {
     const rows = archiveRows();
     const pick = (key) => project.dates.map((date) => rows?.get(JSON.stringify([project.id, sectionName, type, date]))?.[key] ?? null);
@@ -1348,13 +1369,16 @@ function renderMediaNow() {
   const selectionLabel = `${project.name}${project.id === 'skillbox-media' ? ` · ${label} · ${typeLabel}` : ''} · ${searchLabel}`;
   const typeRecord = state.data.mediaBreakdown?.projects?.[project.id]?.sections?.[state.mediaSection]?.[state.mediaType];
   const typeMissing = project.id === 'skillbox-media' && ['news', 'articles'].includes(state.mediaType) && !['all', 'direct', 'yandex', 'google'].some((key) => Array.isArray(typeRecord?.[key]) && typeRecord[key].some(Number.isFinite));
-  const availability = project.id === 'skillbox-media' && state.mediaType === 'glossary'
-    ? 'Данные по словарю недоступны: полный состав тега #словарь неизвестен. Раздел /media/glossary/ содержит другой список и не заменяет тег.'
+  const glossary = glossaryData();
+  const isGlossary = project.id === 'skillbox-media' && state.mediaType === 'glossary';
+  const availability = isGlossary && !glossary
+    ? 'Данные «Словаря» ещё не загружены.'
+    : isGlossary && seoTotal === null ? 'Нет данных для выбранного среза и периода.'
     : isArchive && !archiveRows() ? 'Архивная выборка ещё не загружена или её формат не подтверждён.'
     : !isArchive && typeMissing ? 'Данные по типу материала ещё не загружены или не содержат доступных значений для выбранной редакции.'
     : isArchive && seoCoverage.value !== null && !seoCoverage.complete ? 'За выбранный период доступны не все дни. Для итога выберите покрытый период.'
     : seoTotal === null ? 'Нет данных для выбранного среза и периода.' : !seoCoverage.complete ? 'Поисковый итог неполный: показана сумма только доступных дней.' : '';
-  $('#media-observation').innerHTML = `<span class="observation-label">Общая динамика · ${period}</span><h3>${selectionLabel}</h3><p>Поисковые и прямые визиты показаны раздельно. При выборе поисковика прямые визиты не входят в срез. Пропуски не заменяются нулём; неполные итоги KPI подписаны числом доступных дней. Доли и сравнение с планом требуют полного покрытия соответствующего периода. ${mediaPlanAllowed() ? 'План доступен только за плановые дни.' : 'План для выбранного типа или поисковика недоступен.'}</p><p>${isArchive ? ARCHIVE_NOTE : 'При наличии среза mediaBreakdown используются данные последней выгрузки Метрики; они могут отличаться от исходного исторического снимка. Если общий срез отсутствует целиком, используется исторический ряд.'}</p>${availability ? `<p>${availability}</p>` : ''}`;
+  $('#media-observation').innerHTML = `<span class="observation-label">Общая динамика · ${period}</span><h3>${selectionLabel}</h3><p>Поисковые и прямые визиты показаны раздельно. При выборе поисковика прямые визиты не входят в срез. Пропуски не заменяются нулём; неполные итоги KPI подписаны числом доступных дней. Доли и сравнение с планом требуют полного покрытия соответствующего периода. ${mediaPlanAllowed() ? 'План доступен только за плановые дни.' : 'План для выбранного типа или поисковика недоступен.'}</p><p>${isGlossary && glossary ? `«Словарь» — материалы из списка глоссария skillbox.ru/media/glossary/ (${glossary.members.length} терминов, состав на дату выгрузки). Визиты считаются по странице входа за весь период, в том числе до попадания статьи в глоссарий. Редакция определяется по пути статьи; в редакциях без терминов визитов нет.` : isArchive ? ARCHIVE_NOTE : 'При наличии среза mediaBreakdown используются данные последней выгрузки Метрики; они могут отличаться от исходного исторического снимка. Если общий срез отсутствует целиком, используется исторический ряд.'}</p>${availability ? `<p>${availability}</p>` : ''}`;
   $('#media-chart-note').textContent = `${selectionLabel} · ${project.url} · ${period} · ${granularityLabel(state.mediaGranularity)}`;
   const chartOptions = { width: window.innerWidth < 640 ? 360 : 1200, axisUnit: 'Визиты', emptyMessage: availability || undefined };
   if (inPeriod) {
