@@ -1,4 +1,4 @@
-/* Эксперимент: вайбкодинг (Skillfactory, Contented, Skillbox Kids). Данные — experiment.json.
+/* Эксперимент: вайбкодинг (Skillfactory, Contented, Skillbox Kids, Skillbox). Данные — experiment.json.
    Фильтр бренда → страница → динамика воронки до и после релиза.
    Работает поверх глобальных хелперов app.js, не меняя другие разделы. */
 (function () {
@@ -14,6 +14,7 @@
     { id: 'sf', name: 'Skillfactory' },
     { id: 'cd', name: 'Contented' },
     { id: 'kids', name: 'Skillbox Kids' },
+    { id: 'sb', name: 'Skillbox' },
     { id: 'all', name: 'Все бренды' },
   ];
   const WINDOWS = { auto: 'Равные окна: все дни после релиза', 7: '7 дней', 14: '14 дней', 28: '28 дней', full: 'Весь период до и после' };
@@ -232,7 +233,8 @@
       container.prepend(message);
     }
     $('#exp-chart-title').textContent = `${METRICS[exp.metric].name}: ${shown.name}`;
-    $('#exp-chart-note').textContent = `Только SEO · счётчик ${exp.data.meta.counters[shown.group]} · ${shown.url}${shown.urlScope === 'prefix' ? '*' : ' · только эта страница и параметры'} · ${formatPeriod(exp.from, exp.to)} · ${granularityLabel(exp.grain)}${METRICS[exp.metric].ratio ? ' · доли по суммам периода' : ''}${events.length ? ` · пунктир — релиз${exp.grain === 'day' ? '' : ' (период, включающий дату)'}` : ' · дата релиза вне выбранного периода'}`;
+    const urlText = shown.urlBefore ? `до ${formatDate(shown.release).slice(0, 5)} — ${shown.urlBefore}, с ${formatDate(shown.release).slice(0, 5)} — ${shown.url}` : shown.url;
+    $('#exp-chart-note').textContent = `Только SEO · счётчик ${exp.data.meta.counters[shown.group]} · ${urlText}${shown.urlScope === 'prefix' ? '*' : ' · только эта страница и параметры'} · ${formatPeriod(exp.from, exp.to)} · ${granularityLabel(exp.grain)}${METRICS[exp.metric].ratio ? ' · доли по суммам периода' : ''}${events.length ? ` · пунктир — релиз${exp.grain === 'day' ? '' : ' (период, включающий дату)'}` : ' · дата релиза вне выбранного периода'}`;
     legend.innerHTML = `<span><i class="legend-line fact"></i>${esc(shown.name)}</span>`
       + (withAverages ? '<span><i class="legend-line plan"></i>Среднее до</span><span><i class="legend-line exp-after"></i>Среднее после</span>' : '');
   }
