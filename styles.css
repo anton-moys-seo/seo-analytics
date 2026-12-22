@@ -186,3 +186,23 @@ tr.lead-pages-active td{background:#E7E7FF}
 #exp-results-body .exp-delta.exp-up{background:#B8E8B6;color:#000}
 #exp-results-body .exp-delta.exp-down{background:#F7C6C6;color:#000}
 #exp-results-body .exp-delta-new{background:#B8E8B6;color:#000}
+/* 22.12.2026: Direct рядом с SEO для SF/CD, микс каналов, кликабельные направления */
+.chart .line-direct{fill:none;stroke:#F26B1D;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.chart .line-mix{fill:none;stroke:#999999;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.chart .point-direct{fill:#F26B1D}.chart .point-mix{fill:#999999}
+.legend-line.ld-direct{background:#F26B1D}.legend-line.ld-sum{background:#999999}
+.tooltip .tt-dot.direct{background:#F26B1D}.tooltip .tt-dot.mix{background:#BDBDBD}
+.tooltip .tt-mix{display:inline-block;margin-top:4px;font-weight:500}
+.lead-mix{background:#FFFFFF;border-radius:var(--radius-md);padding:16px 20px;margin:0 0 24px}
+.lead-mix-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px;margin-bottom:12px}.lead-mix-head strong{font-size:16px;font-weight:600}.lead-mix-head span{font-size:13px;line-height:1.4}
+.lead-mix .lead-mix-kpis{margin:0 0 12px}.lead-mix .mini-kpi{background:var(--surface);min-width:150px}.lead-mix .mini-kpi small{font-size:13px;font-weight:500}
+.lead-mix-dot{display:inline-block;width:10px;height:10px;border-radius:999px;margin-right:6px;vertical-align:0}.lead-mix-dot.seo{background:#3D3BFF}.lead-mix-dot.direct{background:#F26B1D}.lead-mix-dot.mix{background:#999999}
+.lead-mix-bar{display:flex;height:28px;border-radius:999px;overflow:hidden;background:var(--surface);font-size:13px;font-weight:600;color:#FFFFFF}
+.lead-mix-bar span{display:flex;align-items:center;justify-content:center;white-space:nowrap;min-width:0;overflow:hidden}.lead-mix-seo{background:#3D3BFF}.lead-mix-direct{background:#F26B1D}
+#direction-summary tr.direction-row{cursor:pointer}
+#direction-summary tr.direction-row:hover td{background:#F5F5F5}
+#direction-summary tr.direction-active td{background:#EEEEFF}
+#direction-summary tr.direction-active td:first-child{box-shadow:inset 4px 0 0 #3D3BFF}
+.direction-link{background:none;border:0;padding:0;font:inherit;font-weight:600;color:inherit;cursor:pointer;text-align:left;text-decoration:underline;text-decoration-color:#C4C4C4;text-underline-offset:4px}
+.direction-link:hover{color:#3D3BFF;text-decoration-color:currentColor}
+.direction-link:focus-visible{outline:3px solid #3D3BFF;outline-offset:2px;border-radius:4px}

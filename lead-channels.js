@@ -70,7 +70,7 @@
     if(data){render();return;} if(loading)return;loading=true;q('lc-status').textContent='Загрузка разбивки...';
     try{const x=await global.loadJSON('llm-leads.json',{softFail:true});if(x?.meta?.schema!=='llm-leads-v1'||!x.projects)throw Error('invalid');data=x;
       if(data.meta.refresh_note)q('lc-note').textContent='Данные Power BI с 1 июня 2026 года. '+data.meta.refresh_note+' План по отдельным каналам не разделён; SF и Contented пока недоступны в этом разрезе.';
-      const p=data.projects.core,first=p.dates[0],last=p.dates[p.dates.length-1];for(const id of ['lc-from','lc-to']){q(id).min=first;q(id).max=last;}q('lc-from').value=first;q('lc-to').value=last;render();
+      const p=data.projects.core,first=p.dates[0],last=p.dates[p.dates.length-1];for(const id of ['lc-from','lc-to']){q(id).min=first;q(id).max=last;}q('lc-from').value=first;q('lc-to').value=last;if(pending)applyPeriod(pending.from,pending.to);render();
     }catch(e){q('lc-status').textContent='Не удалось загрузить разбивку каналов. Откройте вкладку ещё раз.';}
     finally{loading=false;}
   }
@@ -80,4 +80,17 @@
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
   global.ensureLeadChannels=ensure;
+  // Период с верхнего графика «План и факт»: приводим к доступным датам разбивки.
+  let pending=null;
+  function applyPeriod(from,to){
+    const p=data.projects.core,first=p.dates[0],last=p.dates[p.dates.length-1];
+    const clamp=v=>v<first?first:v>last?last:v;
+    let a=clamp(from),b=clamp(to);if(a>b)[a,b]=[b,a];
+    q('lc-from').value=a;q('lc-to').value=b;
+  }
+  global.setLeadChannelsPeriod=function(from,to){
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(from||'')||!/^\d{4}-\d{2}-\d{2}$/.test(to||''))return;
+    pending={from,to};
+    if(data){applyPeriod(from,to);render();}
+  };
 })(window);

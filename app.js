@@ -609,15 +609,24 @@ function renderLead() {
   const deviation = plan === null ? null : shownFact - plan;
   const execution = plan ? shownFact / plan : null;
   const share = group && fact ? groupFact / fact : null;
+  // Direct (SF/CD): справочный ряд рядом с SEO — атрибуция между каналами в Power BI
+  // нестабильна. План только у SEO; по типам страниц Direct не разбит.
+  const directValues = !group && Array.isArray(entity.direct?.fact) && entity.direct.fact.length === entity.dates.length ? entity.direct.fact : null;
+  const mixValues = directValues ? entity.fact.map((v, i) => (Number(v) || 0) + (Number(directValues[i]) || 0)) : null;
   // План не детализирован по страницам: при выборе группы страниц показываем только факт,
   // и вертикальная шкала масштабируется под значения группы, а не под план проекта.
   const chart = aggregateRange(entity.dates, group ? [
     { name: `Факт: ${group.name}`, values: group.fact, className: 'line-primary' },
   ] : [
-    { name: 'План', values: entity.plan, className: 'line-black', requireComplete: true },
-    { name: 'Факт', values: entity.fact, className: 'line-primary' },
+    { name: directValues ? 'План SEO' : 'План', values: entity.plan, className: 'line-black', requireComplete: true },
+    { name: directValues ? 'Факт SEO' : 'Факт', values: entity.fact, className: 'line-primary' },
+    ...(directValues ? [
+      { name: 'Факт Direct', values: directValues, className: 'line-direct', pointClass: 'point-direct', swatch: 'direct' },
+      { name: 'SEO + Direct', values: mixValues, className: 'line-mix', pointClass: 'point-mix', swatch: 'mix' },
+    ] : []),
   ], state.leadFrom, state.leadTo, state.leadGranularity);
-  const factSpark = sparkline(chart.series[chart.series.length - 1].values);
+  renderLeadMix(entity, idx, directValues);
+  const factSpark = sparkline(chart.series[group ? 0 : 1].values);
   const period = formatPeriod(state.leadFrom, state.leadTo);
   const tier = executionTier(execution);
   $('#lead-kpis').innerHTML = group ? [
@@ -632,7 +641,7 @@ function renderLead() {
     kpi('Выполнение', execution === null ? '—' : pctf.format(execution), plan === null ? 'Недоступно без плана' : 'Факт к плану', false, executionMeter(execution, tier), tier ? `kpi-tier-${tier}` : ''),
   ].join('');
   $('#lead-chart-title').textContent = `${entity.name}: ${group ? 'факт по страницам' : 'план и факт лидов'}`;
-  $('#lead-chart-note').textContent = `${entity.scope} · ${period} · ${granularityLabel(state.leadGranularity)}${group ? ` · страницы: ${group.name} · план по страницам не детализирован и не показывается` : plan === null ? ' · есть дни без плана; сравнение за весь период недоступно' : ''}`;
+  $('#lead-chart-note').textContent = `${entity.scope} · ${period} · ${granularityLabel(state.leadGranularity)}${group ? ` · страницы: ${group.name} · план по страницам не детализирован и не показывается` : plan === null ? ' · есть дни без плана; сравнение за весь период недоступно' : ''}${directValues ? ' · Direct и SEO + Direct — справочно, план и KPI выше только по SEO' : ''}`;
   const auditBox = $('#lead-audit');
   auditBox.hidden = !entity.audit;
   auditBox.closest('.chart-card').classList.toggle('audited-leads', Boolean(entity.audit));
@@ -657,12 +666,40 @@ function renderLead() {
   const legendPlan = $('#lead-legend-plan');
   if (legendPlan) legendPlan.hidden = Boolean(group);
   document.querySelectorAll('[data-gap-legend="lead"]').forEach((item) => { item.hidden = Boolean(group); });
-  renderLineChart($('#lead-chart'), chart.dates, chart.series, { gap: !group, axisUnit: `Лиды · ${granularityLabel(state.leadGranularity)}` });
+  document.querySelectorAll('[data-direct-legend]').forEach((item) => { item.hidden = !directValues; });
+  const legendPlanText = $('#lead-legend-plan-text'), legendFactText = $('#lead-legend-fact-text');
+  if (legendPlanText) legendPlanText.textContent = directValues ? 'План SEO' : 'План';
+  if (legendFactText) legendFactText.textContent = directValues ? 'Факт SEO' : 'Факт';
+  const mixTooltip = directValues ? (i) => {
+    const seo = chart.series[1].values[i], dir = chart.series[2].values[i], total = (seo || 0) + (dir || 0);
+    return total ? `<br><span class="tt-mix">Доля SEO ${pctf.format((seo || 0) / total)} · Direct ${pctf.format((dir || 0) / total)}</span>` : '';
+  } : null;
+  renderLineChart($('#lead-chart'), chart.dates, chart.series, { gap: !group, axisUnit: `Лиды · ${granularityLabel(state.leadGranularity)}`, tooltipExtra: mixTooltip });
   renderLeadPages(entity, idx);
   if (blogGroupOf(entity) && state.blog === undefined) {
     ensureBlogData().then(() => { if (state.leadId === entity.id && state.view === 'leads') renderLeadBlog(entity); });
   }
   renderLeadBlog(entity);
+}
+
+// Микс SEO + Direct за выбранный период (SF/CD). Те же ряды, что на графике; без плана.
+function renderLeadMix(entity, periodIndexes, directValues) {
+  const box = $('#lead-mix');
+  if (!box) return;
+  box.hidden = !directValues;
+  if (!directValues) { box.innerHTML = ''; return; }
+  const seo = sum(periodIndexes.map((i) => entity.fact[i]));
+  const direct = sum(periodIndexes.map((i) => directValues[i]));
+  const total = seo + direct;
+  const seoShare = total ? seo / total : null, directShare = total ? direct / total : null;
+  const share = (v) => v === null ? '—' : pctf.format(v);
+  box.innerHTML = `<div class="lead-mix-head"><strong>Микс SEO + Direct</strong><span>${formatPeriod(state.leadFrom, state.leadTo)} · все страницы · Direct из того же отчёта Power BI (кластер «Direct+SEO»), без плана</span></div>`
+    + '<div class="mini-kpis lead-mix-kpis">'
+    + `<span class="mini-kpi"><span><i class="lead-mix-dot seo"></i>Лиды SEO</span><b>${formatInt(seo)}</b><small>${share(seoShare)} микса</small></span>`
+    + `<span class="mini-kpi"><span><i class="lead-mix-dot direct"></i>Лиды Direct</span><b>${formatInt(direct)}</b><small>${share(directShare)} микса</small></span>`
+    + `<span class="mini-kpi"><span><i class="lead-mix-dot mix"></i>SEO + Direct</span><b>${formatInt(total)}</b><small>${share(total ? 1 : null)}</small></span>`
+    + '</div>'
+    + (total ? `<div class="lead-mix-bar" role="img" aria-label="Доля SEO ${share(seoShare)}, доля Direct ${share(directShare)}"><span class="lead-mix-seo" style="width:${(seoShare * 100).toFixed(2)}%">${seoShare >= 0.12 ? `SEO ${share(seoShare)}` : ''}</span><span class="lead-mix-direct" style="width:${(directShare * 100).toFixed(2)}%">${directShare >= 0.12 ? `Direct ${share(directShare)}` : ''}</span></div>` : '');
 }
 
 // Доли лидов по типам страниц: только Skillfactory и Contented. Типы — официальный
@@ -798,7 +835,11 @@ function renderDirectionSummary() {
     const deviation = plan === null ? null : fact - plan;
     const execution = plan ? fact / plan : null;
     const prevSeries = state.yoy && state.yoy.directions ? state.yoy.directions[name] : null;
-    return `<tr${total ? ' class="direction-total"' : ''}><td>${name}</td><td>${plan === null ? '—' : formatNumber(plan)}</td><td>${formatInt(fact)}</td><td>${deviation === null ? '—' : formatNumber(deviation)}</td><td>${executionCell(execution)}</td>${forecastCell(series, state.data.leads.entities[0].dates)}${total ? yoyCell(fact, state.yoy && state.yoy.entities ? state.yoy.entities.core : null, state.directionFrom, state.directionTo) : yoyCell(fact, prevSeries, state.directionFrom, state.directionTo)}</tr>`;
+    const safe = String(name).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[c]));
+    const active = !total && name === state.direction;
+    const attrs = total ? ' class="direction-total"' : ` class="direction-row${active ? ' direction-active' : ''}" data-direction="${safe}"`;
+    const nameCell = total ? safe : `<button type="button" class="direction-link" data-direction="${safe}" aria-pressed="${active}" title="Показать направление на графике «Skillbox core по направлениям»">${safe}</button>`;
+    return `<tr${attrs}><td>${nameCell}</td><td>${plan === null ? '—' : formatNumber(plan)}</td><td>${formatInt(fact)}</td><td>${deviation === null ? '—' : formatNumber(deviation)}</td><td>${executionCell(execution)}</td>${forecastCell(series, state.data.leads.entities[0].dates)}${total ? yoyCell(fact, state.yoy && state.yoy.entities ? state.yoy.entities.core : null, state.directionFrom, state.directionTo) : yoyCell(fact, prevSeries, state.directionFrom, state.directionTo)}</tr>`;
   };
   // Сначала направления с планом (в исходном порядке), затем без плана, итог — последней строкой.
   const withPlan = rows.filter((r) => r.plan !== null);
@@ -806,7 +847,7 @@ function renderDirectionSummary() {
   body.innerHTML = withPlan.map((r) => row(r.name, r.plan, r.fact, r.series, false)).join('')
     + noPlan.map((r) => row(r.name, r.plan, r.fact, r.series, false)).join('')
     + row('Итого core', totalPlan, totalFact, core.fact, true);
-  $('#direction-summary-note').textContent = `Все направления Skillbox core · SEO · ${period} · период берётся из фильтров графика направлений. Направления без полного плана — в конце таблицы. Если есть дни без плана, план за период, отклонение и выполнение не рассчитываются. Итоговый план — план проекта core. Прогноз — оценка на конец месяца по последним 7 полным дням.`;
+  $('#direction-summary-note').textContent = `Все направления Skillbox core · SEO · ${period} · период берётся из фильтров графика направлений. Нажмите на направление, чтобы открыть его на графике выше. Направления без полного плана — в конце таблицы. Если есть дни без плана, план за период, отклонение и выполнение не рассчитываются. Итоговый план — план проекта core. Прогноз — оценка на конец месяца по последним 7 полным дням.`;
 }
 
 const FC_COEF_SOURCE = { own: 'сезонность этого направления в 2025', core: 'база прошлого года мала — взят коэффициент core', neutral: 'прошлый год — фаза запуска, коэффициент 1,00' };
@@ -1621,7 +1662,28 @@ async function init() {
       renderMedia(); updateUrl();
     });
     bindChartControls('lead', 'leadGranularity', 'leadFrom', 'leadTo', renderLead);
+    // Период верхнего графика переносится на графики ниже: направления и «SEO и LLM».
+    // Обработчик идёт после bindChartControls, поэтому state.leadFrom/leadTo уже нормализованы.
+    const syncPeriodFromLead = () => {
+      state.directionFrom = state.leadFrom; state.directionTo = state.leadTo;
+      renderDirection();
+      window.setLeadChannelsPeriod?.(state.leadFrom, state.leadTo);
+      updateUrl();
+    };
+    $('#lead-date-from').addEventListener('change', syncPeriodFromLead);
+    $('#lead-date-to').addEventListener('change', syncPeriodFromLead);
     bindChartControls('direction', 'directionGranularity', 'directionFrom', 'directionTo', renderDirection);
+    // Клик по направлению в таблице «Направления core» переключает график направлений.
+    $('#direction-summary').addEventListener('click', (event) => {
+      const row = event.target.closest('[data-direction]');
+      if (!row || !state.data.leads.coreDirections.some((d) => d.name === row.dataset.direction)) return;
+      state.direction = row.dataset.direction;
+      $('#direction-select').value = state.direction;
+      renderDirection(); updateUrl();
+      const card = $('#direction-period-context');
+      card.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      if (event.target.closest('button')) $('#direction-select').focus({ preventScroll: true });
+    });
     bindChartControls('media', 'mediaGranularity', 'mediaFrom', 'mediaTo', renderMedia);
   } catch (error) {
     // loadJSON already renders a helpful lock screen for missing/invalid keys.

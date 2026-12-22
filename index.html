@@ -7,7 +7,7 @@
   <meta name="robots" content="noindex, nofollow, noarchive">
   <title>SEO: лиды и медиатрафик</title>
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=20261203-1">
+  <link rel="stylesheet" href="styles.css?v=20261222-1">
   <link rel="stylesheet" href="updates-all.css?v=20261122-r1">
   <link rel="stylesheet" href="integrations.css?v=20261126-3">
   <link rel="stylesheet" href="ux-shell.css?v=20261122-r1">
@@ -109,7 +109,7 @@
         <div class="chart-filter-bar" aria-label="Фильтры графика лидов">
           <div class="filter-copy">
             <span class="filter-index">1</span>
-            <div><strong>Настройте график</strong><p>Проект, детализация и период.</p></div>
+            <div><strong>Настройте график</strong><p>Проект, детализация и период. Период переносится на графики ниже.</p></div>
           </div>
           <div class="controls-row chart-controls">
             <label class="select-control project-control"><span>Проект</span><select id="lead-entity"></select></label>
@@ -125,8 +125,10 @@
             <p id="lead-chart-note"></p>
           </div>
           <div class="legend" aria-label="Легенда">
-            <span id="lead-legend-plan"><i class="legend-line plan"></i>План</span>
-            <span><i class="legend-line fact"></i>Факт</span>
+            <span id="lead-legend-plan"><i class="legend-line plan"></i><span id="lead-legend-plan-text">План</span></span>
+            <span><i class="legend-line fact"></i><span id="lead-legend-fact-text">Факт</span></span>
+            <span data-direct-legend hidden><i class="legend-line ld-direct"></i>Факт Direct</span>
+            <span data-direct-legend hidden><i class="legend-line ld-sum"></i>SEO + Direct</span>
             <span class="legend-gap-item" data-gap-legend="lead"><i class="legend-swatch gap-up"></i>Выше плана</span>
             <span class="legend-gap-item" data-gap-legend="lead"><i class="legend-swatch gap-down"></i>Ниже плана</span>
           </div>
@@ -135,6 +137,7 @@
           <div id="lead-month-kpis" class="mini-kpis"></div>
           <p id="lead-audit-note" class="rec-growth-note"></p>
         </div>
+        <div id="lead-mix" class="lead-mix" aria-live="polite" hidden></div>
         <div id="lead-chart" class="chart" role="group" aria-label="График плана и факта лидов"></div>
         <div id="lead-pages-block" hidden>
           <div class="card-sub-heading">
@@ -221,7 +224,7 @@
         <div class="chart-filter-bar" aria-label="Фильтры графика направлений">
           <div class="filter-copy">
             <span class="filter-index">2</span>
-            <div><strong>Настройте направление</strong><p>Направление, детализация и период.</p></div>
+            <div><strong>Настройте направление</strong><p>Направление, детализация и период. Направление можно выбрать кликом в таблице ниже.</p></div>
           </div>
           <div class="controls-row chart-controls">
             <label class="select-control project-control"><span>Направление</span><select id="direction-select"></select></label>
@@ -676,8 +679,8 @@
   <script src="media-plan.js?v=archive-cohort-1" defer></script>
   <script src="discover-integration.js?v=3b1c1c1e459d" defer></script>
   <script src="media-summary.js?v=53a47c59aae4" defer></script>
-  <script src="lead-channels.js?v=818cfe5475bb" defer></script>
-  <script src="app.js?v=d9bdb351f25b" defer></script>
+  <script src="lead-channels.js?v=20261222-1" defer></script>
+  <script src="app.js?v=20261222-1" defer></script>
   <script src="round3.js?v=media-breakdown-2" defer></script>
 </body>
 </html>
