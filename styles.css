@@ -206,3 +206,22 @@ tr.lead-pages-active td{background:#E7E7FF}
 .direction-link{background:none;border:0;padding:0;font:inherit;font-weight:600;color:inherit;cursor:pointer;text-align:left;text-decoration:underline;text-decoration-color:#C4C4C4;text-underline-offset:4px}
 .direction-link:hover{color:#3D3BFF;text-decoration-color:currentColor}
 .direction-link:focus-visible{outline:3px solid #3D3BFF;outline-offset:2px;border-radius:4px}
+/* Помесячная динамика лидов во вкладке прогноза (23.12.2026) */
+.fcm-card .fcm-filter-bar{position:static}
+.fcm-chart{min-height:320px}
+.fcm-chart svg{display:block;width:100%;height:auto}
+.fcm-bar.fact{fill:#3D3BFF}.fcm-bar.remain{fill:url(#fcm-hatch)}
+.fcm-bar.trend{fill:#202020}.fcm-bar.seasonal{fill:#8F8DFF}.fcm-bar.demand{fill:#F26B1D}.fcm-bar.plan{fill:#FFFFFF;stroke:#000000;stroke-width:2;stroke-dasharray:4 3}
+.fcm-plan-opt{stroke:#000000;stroke-width:2}
+.fcm-zone{fill:#ECECFF}.fcm-zone-label{font-size:11px;fill:#5C5C5C;text-transform:uppercase;letter-spacing:.06em}
+.fcm-value{font-size:11px;fill:#333333;font-weight:500}.fcm-value.strong{font-size:12px;fill:#000000;font-weight:700}
+.fcm-year{font-weight:600;fill:#000000}
+.fcm-hit{fill:transparent;cursor:crosshair}.fcm-hit.active{fill:rgba(61,59,255,.07)}
+.fcm-swatch{display:inline-block;width:14px;height:14px;border-radius:3px}
+.fcm-swatch.fact{background:#3D3BFF}.fcm-swatch.remain{background:repeating-linear-gradient(45deg,#3D3BFF 0 2px,#C9C8FF 2px 6px)}
+.fcm-swatch.trend{background:#202020}.fcm-swatch.seasonal{background:#8F8DFF}.fcm-swatch.demand{background:#F26B1D}.fcm-swatch.plan{background:#FFFFFF;border:2px dashed #000000;box-sizing:border-box}
+.fcm-card .legend{white-space:normal;max-width:420px;justify-content:flex-end}
+.fcm-summary{margin:14px 0 0;font-size:14px;line-height:1.5}.fcm-soft{color:#5C5C5C}
+.fcm-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media (max-width:640px){.fcm-card .legend{justify-content:flex-start;max-width:none}}
+.chart .fcm-axis-narrow{font-size:10px}

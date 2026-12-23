@@ -287,6 +287,35 @@
         <ul id="forecast-integrations-list"></ul>
       </aside>
 
+      <article class="chart-card fcm-card" id="forecast-monthly-card" aria-labelledby="forecast-monthly-title" hidden>
+        <div class="chart-filter-bar fcm-filter-bar" aria-label="Фильтры помесячной динамики лидов">
+          <div class="filter-copy">
+            <span class="filter-index">1</span>
+            <div><strong>Выберите срез</strong><p>Проект; для Skillbox core — ещё и направление.</p></div>
+          </div>
+          <div class="controls-row chart-controls">
+            <label class="select-control project-control"><span>Проект</span><select id="fcm-project"></select></label>
+            <label class="select-control project-control" id="fcm-direction-control" hidden><span>Направление</span><select id="fcm-direction"></select></label>
+          </div>
+        </div>
+        <div class="card-heading chart-heading-safe">
+          <div>
+            <h3 id="forecast-monthly-title">Динамика лидов SEO по месяцам</h3>
+            <p id="forecast-monthly-note"></p>
+          </div>
+          <div class="legend" aria-label="Легенда">
+            <span><i class="fcm-swatch fact"></i>Факт</span>
+            <span><i class="fcm-swatch remain"></i>Досчёт текущего месяца</span>
+            <span><i class="fcm-swatch trend"></i>Тренд</span>
+            <span><i class="fcm-swatch seasonal"></i>Сезонность</span>
+            <span id="fcm-legend-demand" hidden><i class="fcm-swatch demand"></i>Спрос</span>
+            <span id="fcm-legend-plan" hidden><i class="fcm-swatch plan"></i>План 2027</span>
+          </div>
+        </div>
+        <div id="forecast-monthly-chart" class="chart fcm-chart" role="img" aria-labelledby="forecast-monthly-title" aria-describedby="forecast-monthly-summary"></div>
+        <p id="forecast-monthly-summary" class="fcm-summary"></p>
+      </article>
+
       <article class="table-card">
         <div class="card-heading">
           <div>

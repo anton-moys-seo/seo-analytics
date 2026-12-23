@@ -1040,6 +1040,170 @@ function renderForecast() {
   const list = $('#forecast-method-list');
   list.innerHTML = meta.methodology.map((item) => `<li>${item}</li>`).join('');
   renderForecastIntegrations(meta);
+  renderForecastMonthly();
+}
+
+// --- Помесячная динамика лидов (forecast.json → monthly): факт с 11.2025, текущий месяц с досчётом, следующий — сценарии. ---
+const FCM_GEN = ['январю', 'февралю', 'марту', 'апрелю', 'маю', 'июню', 'июлю', 'августу', 'сентябрю', 'октябрю', 'ноябрю', 'декабрю'];
+const FCM_SHORT = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+const FCM_SCEN = [
+  { key: 'trend', label: 'Тренд', cls: 'trend' },
+  { key: 'seasonal', label: 'Сезонность', cls: 'seasonal' },
+  { key: 'demand', label: 'Спрос', cls: 'demand' },
+  { key: 'plan', label: 'План 2027', cls: 'plan' },
+];
+state.fcmProject = state.fcmProject || 'core';
+state.fcmDirection = state.fcmDirection || 'all';
+const fcmEsc = (value) => String(value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[c]));
+const fcmMonthLabel = (ym) => `${monthNames[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
+
+function fcmRow(monthly) {
+  if (state.fcmProject === 'core' && state.fcmDirection !== 'all') {
+    const dir = monthly.directions.find((d) => d.name === state.fcmDirection);
+    if (dir) return { row: dir, title: `Skillbox core · ${dir.name}` };
+    state.fcmDirection = 'all';
+  }
+  const row = monthly.projects.find((p) => p.id === state.fcmProject) || monthly.projects[0];
+  state.fcmProject = row.id;
+  return { row, title: row.name };
+}
+
+function setupForecastMonthlyControls(monthly) {
+  const project = $('#fcm-project'), direction = $('#fcm-direction');
+  if (!project || !direction) return;
+  if (!project.dataset.ready) {
+    project.dataset.ready = '1';
+    project.addEventListener('change', () => { state.fcmProject = project.value; if (project.value !== 'core') state.fcmDirection = 'all'; renderForecastMonthly(); });
+    direction.addEventListener('change', () => { state.fcmDirection = direction.value; renderForecastMonthly(); });
+  }
+  const projectOptions = monthly.projects.map((p) => `<option value="${fcmEsc(p.id)}">${fcmEsc(p.name)}</option>`).join('');
+  if (project.dataset.options !== projectOptions) { project.innerHTML = projectOptions; project.dataset.options = projectOptions; }
+  const dirOptions = '<option value="all">Все направления</option>' + monthly.directions.map((d) => `<option value="${fcmEsc(d.name)}">${fcmEsc(d.name)}</option>`).join('');
+  if (direction.dataset.options !== dirOptions) { direction.innerHTML = dirOptions; direction.dataset.options = dirOptions; }
+  project.value = state.fcmProject;
+  direction.value = state.fcmDirection;
+  $('#fcm-direction-control').hidden = state.fcmProject !== 'core';
+}
+
+function renderForecastMonthly() {
+  const card = $('#forecast-monthly-card');
+  if (!card) return;
+  const monthly = state.forecast?.monthly;
+  if (!monthly || monthly.schema !== 'forecast-monthly-v1' || state.forecast.meta?.status !== 'ready') { card.hidden = true; return; }
+  card.hidden = false;
+  const container = $('#forecast-monthly-chart');
+  if (!container || !container.getBoundingClientRect().width) return; // вкладка скрыта: перерисуем при показе/resize
+  setupForecastMonthlyControls(monthly);
+  const { row, title } = fcmRow(monthly);
+  const months = monthly.months, n = months.length;
+  const ci = months.indexOf(monthly.currentMonth), ni = months.indexOf(monthly.targetMonth);
+  const scen = FCM_SCEN.filter((s) => row.next[s.key] !== null && row.next[s.key] !== undefined);
+  $('#fcm-legend-demand').hidden = !scen.some((s) => s.key === 'demand');
+  $('#fcm-legend-plan').hidden = !scen.some((s) => s.key === 'plan');
+  const asOf = formatDate(monthly.asOf);
+  $('#forecast-monthly-title').textContent = `Динамика лидов SEO по месяцам · ${title}`;
+  $('#forecast-monthly-note').textContent = `${fcmMonthLabel(months[0])} — ${fcmMonthLabel(monthly.targetMonth)}. ${fcmMonthLabel(monthly.currentMonth)}: факт по ${asOf} + досчёт до конца месяца; ${fcmMonthLabel(monthly.targetMonth).toLowerCase()} — сценарии прогноза${scen.some((s) => s.key === 'plan') ? ' и рабочий план 2027 (SEO, без фида)' : ''}.`;
+
+  const width = Math.max(300, Math.round(container.getBoundingClientRect().width));
+  const narrow = width < 640;
+  const height = narrow ? 320 : 380;
+  const m = { top: 34, right: 12, bottom: narrow ? 46 : 44, left: narrow ? 40 : 52 };
+  const innerW = width - m.left - m.right, innerH = height - m.top - m.bottom;
+  const values = [...row.fact.filter((v) => v !== null), row.curEom, ...scen.map((s) => row.next[s.key]), row.next.planOpt || 0];
+  const scale = niceScale(Math.max(1, ...values) * 1.1); // запас сверху под подписи значений
+  const slot = innerW / n;
+  const y = (v) => m.top + innerH - (v / scale.max) * innerH;
+  const showLabels = slot >= 46;
+  let svg = `<svg viewBox="0 0 ${width} ${height}" aria-hidden="true"><defs><pattern id="fcm-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#C9C8FF"></rect><line x1="0" y1="0" x2="0" y2="6" stroke="#3D3BFF" stroke-width="2"></line></pattern></defs>`;
+  svg += `<text class="axis-label chart-unit" x="${m.left}" y="14">Лиды SEO · по месяцам</text>`;
+  // Зона прогноза: текущий и следующий месяцы.
+  svg += `<rect class="fcm-zone" x="${m.left + ci * slot}" y="${m.top - 8}" width="${(n - ci) * slot}" height="${innerH + 8}"></rect>`;
+  svg += `<text class="fcm-zone-label" x="${width - m.right - 4}" y="14" text-anchor="end">прогноз →</text>`;
+  const ticks = [];
+  for (let t = 0; t <= scale.max + 1e-9; t += scale.step) ticks.push(t);
+  ticks.forEach((t) => {
+    svg += `<line class="grid-line" x1="${m.left}" x2="${width - m.right}" y1="${y(t)}" y2="${y(t)}"></line>`;
+    svg += `<text class="axis-label" x="${m.left - 8}" y="${y(t) + 4}" text-anchor="end">${formatCompact(t)}</text>`;
+  });
+  const label = (x, v, cls = '') => `<text class="fcm-value ${cls}" x="${x}" y="${y(v) - 6}" text-anchor="middle">${formatInt(v)}</text>`;
+  months.forEach((ym, i) => {
+    const cx = m.left + slot * (i + 0.5);
+    const bw = Math.max(6, slot * 0.62);
+    if (i === ni) {
+      const groupW = Math.min(slot * 0.9, scen.length * 26);
+      const sw = groupW / Math.max(1, scen.length);
+      scen.forEach((s, k) => {
+        const v = row.next[s.key];
+        const x0 = cx - groupW / 2 + k * sw + 1;
+        svg += `<rect class="fcm-bar ${s.cls}" x="${x0}" y="${y(v)}" width="${Math.max(2, sw - 2)}" height="${Math.max(0, m.top + innerH - y(v))}"></rect>`;
+        if (s.key === 'plan' && row.next.planOpt) svg += `<line class="fcm-plan-opt" x1="${x0}" x2="${x0 + sw - 2}" y1="${y(row.next.planOpt)}" y2="${y(row.next.planOpt)}"></line>`;
+      });
+      if (!narrow) {
+        // Подпись — диапазон сценариев прогноза; план 2027 подписан отдельно над своим столбцом.
+        const fcVals = scen.filter((s) => s.key !== 'plan').map((s) => row.next[s.key]);
+        const lo = Math.min(...fcVals), hi = Math.max(...fcVals);
+        const planTop = row.next.plan != null ? Math.max(row.next.plan, row.next.planOpt || 0) : 0;
+        const labelY = Math.min(y(hi), planTop ? y(planTop) - 16 : Infinity) - 6;
+        svg += `<text class="fcm-value strong" x="${cx}" y="${labelY}" text-anchor="middle">${lo === hi ? formatInt(lo) : `${formatInt(lo)}–${formatInt(hi)}`}</text>`;
+        if (row.next.plan != null) svg += `<text class="fcm-value" x="${cx}" y="${y(planTop) - 5}" text-anchor="middle">план ${formatInt(row.next.plan)}</text>`;
+      }
+    } else if (i === ci) {
+      const fact = row.fact[i] || 0;
+      svg += `<rect class="fcm-bar fact" x="${cx - bw / 2}" y="${y(fact)}" width="${bw}" height="${Math.max(0, m.top + innerH - y(fact))}"></rect>`;
+      svg += `<rect class="fcm-bar remain" x="${cx - bw / 2}" y="${y(row.curEom)}" width="${bw}" height="${Math.max(0, y(fact) - y(row.curEom))}"></rect>`;
+      if (!narrow) svg += label(cx, row.curEom, 'strong');
+    } else {
+      const v = row.fact[i];
+      if (v === null) return;
+      svg += `<rect class="fcm-bar fact" x="${cx - bw / 2}" y="${y(v)}" width="${bw}" height="${Math.max(0, m.top + innerH - y(v))}"></rect>`;
+      if (showLabels) svg += label(cx, v);
+    }
+    const mm = Number(ym.slice(5, 7));
+    if (narrow) {
+      // Узкий экран: подписи повёрнуты, год — у января и первого месяца.
+      const yy = height - m.bottom + 12;
+      svg += `<text class="axis-label fcm-axis-narrow${mm === 1 || i === 0 ? ' fcm-year' : ''}" x="${cx + 3}" y="${yy}" text-anchor="end" transform="rotate(-50 ${cx + 3} ${yy})">${FCM_SHORT[mm - 1]}${mm === 1 || i === 0 ? ` ’${ym.slice(2, 4)}` : ''}</text>`;
+    } else {
+      svg += `<text class="axis-label" x="${cx}" y="${height - m.bottom + 18}" text-anchor="middle">${FCM_SHORT[mm - 1]}</text>`;
+      if (mm === 1 || i === 0) svg += `<text class="axis-label fcm-year" x="${cx}" y="${height - m.bottom + 34}" text-anchor="middle">${ym.slice(0, 4)}</text>`;
+    }
+    svg += `<rect class="fcm-hit" data-i="${i}" x="${m.left + slot * i}" y="${m.top - 8}" width="${slot}" height="${innerH + 8}"></rect>`;
+  });
+  svg += `<line class="axis-line" x1="${m.left}" x2="${width - m.right}" y1="${m.top + innerH}" y2="${m.top + innerH}"></line></svg>`;
+  container.innerHTML = svg;
+
+  const tooltipHtml = (i) => {
+    const head = `<strong>${fcmMonthLabel(months[i])}</strong><br>`;
+    if (i === ni) {
+      return head + scen.map((s) => `${s.label}: <b>${formatInt(row.next[s.key])}</b>${s.key === 'plan' && row.next.planOpt ? ` (оптимистичный ${formatInt(row.next.planOpt)})` : ''}`).join('<br>');
+    }
+    if (i === ci) return head + `Факт по ${asOf}: <b>${formatInt(row.fact[i])}</b><br>Досчёт: +${formatInt(row.curRemaining)}<br>Итог месяца (прогноз): <b>${formatInt(row.curEom)}</b>`;
+    const prev = i > 0 ? row.fact[i - 1] : null;
+    const delta = prev ? ` · ${row.fact[i] >= prev ? '+' : '−'}${pctf.format(Math.abs(row.fact[i] / prev - 1))} к пред. месяцу` : '';
+    return head + `Факт: <b>${formatInt(row.fact[i])}</b>${delta}`;
+  };
+  const tooltip = $('#tooltip');
+  container.querySelectorAll('.fcm-hit').forEach((hit) => {
+    hit.addEventListener('pointerenter', () => { hit.classList.add('active'); });
+    hit.addEventListener('pointermove', (event) => {
+      if (!tooltip) return;
+      tooltip.innerHTML = tooltipHtml(Number(hit.dataset.i));
+      tooltip.classList.add('visible');
+      tooltip.style.left = `${Math.max(8, Math.min(window.innerWidth - 280, event.clientX + 16))}px`;
+      tooltip.style.top = `${Math.max(8, Math.min(event.clientY - 24, window.innerHeight - tooltip.offsetHeight - 8))}px`;
+    });
+    hit.addEventListener('pointerleave', () => { hit.classList.remove('active'); tooltip?.classList.remove('visible'); });
+  });
+
+  const closed = row.fact.slice(0, ci);
+  const peak = Math.max(...closed), peakI = closed.indexOf(peak);
+  const parts = [
+    `Пик — ${fcmMonthLabel(months[peakI]).toLowerCase()}: ${formatInt(peak)}.`,
+    `${fcmMonthLabel(monthly.currentMonth)}: факт ${formatInt(row.fact[ci])} по ${asOf} + досчёт ${formatInt(row.curRemaining)} = ${formatInt(row.curEom)}${row.fact[ci - 1] ? ` (${row.curEom >= row.fact[ci - 1] ? '+' : '−'}${pctf.format(Math.abs(row.curEom / row.fact[ci - 1] - 1))} к ${FCM_GEN[Number(months[ci - 1].slice(5, 7)) - 1]})` : ''}.`,
+    `${fcmMonthLabel(monthly.targetMonth)}: ${scen.map((s) => `${s.label.toLowerCase()} ${formatInt(row.next[s.key])}`).join(', ')}.`,
+  ];
+  const full = months.slice(0, ci).map((ym, i) => `${fcmMonthLabel(ym)} — ${formatInt(row.fact[i])}`).join('; ');
+  $('#forecast-monthly-summary').innerHTML = `${fcmEsc(parts.join(' '))}${state.fcmProject === 'core' && state.fcmDirection !== 'all' && monthly.legacyNote ? ` <span class="fcm-soft">${fcmEsc(monthly.legacyNote)}</span>` : ''}<span class="fcm-sr"> Факт по месяцам: ${fcmEsc(full)}.</span>`;
 }
 
 // Независимый контракт месячной истории: только release-minimal и полный куб.
@@ -1627,6 +1791,7 @@ async function init() {
     window.addEventListener('resize', () => {
       if (state.view === 'leads') { renderLead(); renderDirection(); }
       else if (state.view === 'media') renderMedia();
+      else if (state.view === 'forecast') renderForecastMonthly();
     });
 
     $('#lead-entity').addEventListener('change', (event) => {
