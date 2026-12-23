@@ -1056,6 +1056,7 @@ const FCM_SCEN = [
 ];
 state.fcmProject = state.fcmProject || 'core';
 state.fcmDirection = state.fcmDirection || 'all';
+state.fcmChannel = state.fcmChannel || 'seo';
 const fcmEsc = (value) => String(value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[c]));
 const fcmMonthLabel = (ym) => `${monthNames[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
 
@@ -1067,6 +1068,10 @@ function fcmRow(monthly) {
   }
   const row = monthly.projects.find((p) => p.id === state.fcmProject) || monthly.projects[0];
   state.fcmProject = row.id;
+  if (state.fcmChannel === 'direct' && row.direct) {
+    // Direct SF/CD: тот же формат строки, без сценариев SEO (forecast_realistic.apply_direct).
+    return { row: { name: row.name, fact: row.direct.fact, curRemaining: row.direct.curRemaining, curEom: row.direct.curEom, next: row.direct.next, realisticInfo: row.direct.realisticInfo, isDirect: true }, title: row.name };
+  }
   return { row, title: row.name };
 }
 
@@ -1077,6 +1082,7 @@ function setupForecastMonthlyControls(monthly) {
     project.dataset.ready = '1';
     project.addEventListener('change', () => { state.fcmProject = project.value; if (project.value !== 'core') state.fcmDirection = 'all'; renderForecastMonthly(); });
     direction.addEventListener('change', () => { state.fcmDirection = direction.value; renderForecastMonthly(); });
+    $('#fcm-channel').addEventListener('change', (event) => { state.fcmChannel = event.target.value; renderForecastMonthly(); });
   }
   const projectOptions = monthly.projects.map((p) => `<option value="${fcmEsc(p.id)}">${fcmEsc(p.name)}</option>`).join('');
   if (project.dataset.options !== projectOptions) { project.innerHTML = projectOptions; project.dataset.options = projectOptions; }
@@ -1085,6 +1091,9 @@ function setupForecastMonthlyControls(monthly) {
   project.value = state.fcmProject;
   direction.value = state.fcmDirection;
   $('#fcm-direction-control').hidden = state.fcmProject !== 'core';
+  const hasDirect = Boolean(monthly.projects.find((p) => p.id === state.fcmProject)?.direct);
+  $('#fcm-channel-control').hidden = !hasDirect;
+  $('#fcm-channel').value = hasDirect ? state.fcmChannel : 'seo';
 }
 
 function renderForecastMonthly() {
@@ -1093,6 +1102,7 @@ function renderForecastMonthly() {
   const monthly = state.forecast?.monthly;
   if (!monthly || monthly.schema !== 'forecast-monthly-v1' || state.forecast.meta?.status !== 'ready') { card.hidden = true; return; }
   card.hidden = false;
+  $('#tooltip')?.classList.remove('visible');
   const container = $('#forecast-monthly-chart');
   if (!container || !container.getBoundingClientRect().width) return; // вкладка скрыта: перерисуем при показе/resize
   setupForecastMonthlyControls(monthly);
@@ -1102,12 +1112,15 @@ function renderForecastMonthly() {
   const scen = FCM_SCEN.filter((s) => row.next[s.key] !== null && row.next[s.key] !== undefined);
   $('#fcm-legend-demand').hidden = !scen.some((s) => s.key === 'demand');
   $('#fcm-legend-plan').hidden = !scen.some((s) => s.key === 'plan');
+  $('#fcm-legend-trend').hidden = !scen.some((s) => s.key === 'trend');
+  $('#fcm-legend-seasonal').hidden = !scen.some((s) => s.key === 'seasonal');
+  const channel = row.isDirect ? 'Direct' : 'SEO';
   const hasReal = row.next.realistic != null;
   $('#fcm-legend-real').hidden = !hasReal;
   $('#fcm-legend-target').hidden = !hasReal;
   const asOf = formatDate(monthly.asOf);
-  $('#forecast-monthly-title').textContent = `Динамика лидов SEO по месяцам · ${title}`;
-  $('#forecast-monthly-note').textContent = `${fcmMonthLabel(months[0])} — ${fcmMonthLabel(monthly.targetMonth)}. ${fcmMonthLabel(monthly.currentMonth)}: факт по ${asOf} + досчёт до конца месяца; ${fcmMonthLabel(monthly.targetMonth).toLowerCase()} — сценарии прогноза${hasReal ? ', реалистичный прогноз с коридором и рекомендуемая цель по ретро-данным' : ''}${scen.some((s) => s.key === 'plan') ? ', рабочий план 2027 (SEO, без фида)' : ''}.`;
+  $('#forecast-monthly-title').textContent = `Динамика лидов ${channel} по месяцам · ${title}`;
+  $('#forecast-monthly-note').textContent = `${fcmMonthLabel(months[0])} — ${fcmMonthLabel(monthly.targetMonth)}. ${fcmMonthLabel(monthly.currentMonth)}: факт по ${asOf} + досчёт до конца месяца; ${fcmMonthLabel(monthly.targetMonth).toLowerCase()} — ${row.isDirect ? 'прогноз' : 'сценарии прогноза'}${hasReal ? ', реалистичный прогноз с коридором и рекомендуемая цель по ретро-данным' : ''}${scen.some((s) => s.key === 'plan') ? `, рабочий план 2027 (${row.isDirect ? 'Direct' : 'SEO, без фида'})` : ''}.`;
 
   const width = Math.max(300, Math.round(container.getBoundingClientRect().width));
   const narrow = width < 640;
@@ -1124,7 +1137,7 @@ function renderForecastMonthly() {
   const y = (v) => m.top + innerH - (v / scale.max) * innerH;
   const showLabels = slot >= 46;
   let svg = `<svg viewBox="0 0 ${width} ${height}" aria-hidden="true"><defs><pattern id="fcm-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#C9C8FF"></rect><line x1="0" y1="0" x2="0" y2="6" stroke="#3D3BFF" stroke-width="2"></line></pattern></defs>`;
-  svg += `<text class="axis-label chart-unit" x="${m.left}" y="14">Лиды SEO · по месяцам</text>`;
+  svg += `<text class="axis-label chart-unit" x="${m.left}" y="14">Лиды ${channel} · по месяцам</text>`;
   // Зона прогноза: текущий и следующий месяцы.
   svg += `<rect class="fcm-zone" x="${slotX(ci)}" y="${m.top - 8}" width="${width - m.right - slotX(ci)}" height="${innerH + 8}"></rect>`;
   svg += `<text class="fcm-zone-label" x="${width - m.right - 4}" y="14" text-anchor="end">прогноз →</text>`;
@@ -1228,13 +1241,33 @@ function renderForecastMonthly() {
   renderForecastRealistic(monthly, row);
 }
 
+function renderForecastRealisticDirect(box, monthly, row, meta) {
+  const nx = row.next, info = row.realisticInfo;
+  const nextName = monthNames[Number(monthly.targetMonth.slice(5, 7)) - 1].toLowerCase();
+  const prevGen = FCM_GENITIVE[Number(monthly.currentMonth.slice(5, 7)) - 1];
+  const cmp = meta.comparison[state.fcmProject] || {};
+  const pctOf = (a, b) => `${a >= b ? '+' : '−'}${pctf.format(Math.abs(a / b - 1))}`;
+  const planLine = nx.plan != null
+    ? `<li>Рабочий план 2027 Direct на ${nextName}: <b>${formatInt(nx.plan)}</b> — ${nx.plan > nx.realHi ? `выше верхней границы коридора (${formatInt(nx.realHi)}): по ретро-данным маловероятен без роста бюджета или новых кампаний` : nx.plan < nx.realLo ? `ниже нижней границы коридора (${formatInt(nx.realLo)}): скорее всего, будет перевыполнен` : `внутри коридора: реалистичен${nx.plan > nx.target ? ', но выше рекомендуемой цели' : ''}`}.</li>`
+    : '';
+  const base = info.base.map(([m, v]) => `${monthNames[Number(m.slice(5, 7)) - 1].toLowerCase()} ${formatInt(v)}`).join(', ');
+  box.innerHTML = `<h4>Реалистичный прогноз Direct и цель на ${nextName}</h4>
+    <ul>
+      <li>Реалистичный прогноз: <b>${formatInt(nx.realistic)}</b> лидов Direct (${pctOf(nx.realistic, row.curEom)} к итогу ${prevGen}). Коридор <b>${formatInt(nx.realLo)}–${formatInt(nx.realHi)}</b> — в него по ретро-данным попадали 6 месяцев из 10. Коридор широкий: Direct колеблется сильнее SEO.</li>
+      <li>Рекомендуемая цель плана: <b>${formatInt(nx.target)}</b> — исторически такой уровень перевыполнялся примерно в каждом третьем месяце.</li>
+      ${planLine}
+    </ul>
+    <p class="fcm-soft">Как считаем: среднее трёх последних месяцев (${base}; ${prevGen} — факт по ${formatDate(monthly.asOf)} + досчёт по ставке последних 7 дней) = ${formatInt(info.monthlyMethod)}, с поправкой на смещение метода ×${info.bias.toFixed(2).replace('.', ',')}. Сезонность для Direct не применяем: в бэктесте на дневном факте с той же датой среза внутри месяца сезонный переход ошибался в среднем на ${nf.format(cmp.mapeCommon?.seasonal)} %, «последний месяц» — на ${nf.format(cmp.mapeCommon?.naive)} %, среднее трёх месяцев — на ${nf.format(cmp.mapeCommon?.avg3)} % (${cmp.commonPoints} общих месяцев; на всех ${cmp.points}: среднее трёх ${nf.format(cmp.mapeAll?.avg3)} %, «последний месяц» ${nf.format(cmp.mapeAll?.naive)} %). Direct следует за бюджетами и кампаниями, а не за сезонным спросом. Коридор и цель — 20-й, 80-й и 65-й перцентили отношения факт/прогноз (${info.backtestPoints} мес. с июля 2024, средняя ошибка ${nf.format(info.mape)} %).</p>`;
+}
+
 // Блок «Реалистичный прогноз и цель»: значения, сравнение с планом и проверка метода на ретро-данных.
 function renderForecastRealistic(monthly, row) {
   const box = $('#forecast-monthly-real');
   if (!box) return;
-  const nx = row.next, info = row.realisticInfo, meta = monthly.realistic;
+  const nx = row.next, info = row.realisticInfo, meta = row.isDirect ? monthly.realisticDirect : monthly.realistic;
   box.hidden = !meta || nx.realistic == null || !info;
   if (box.hidden) return;
+  if (row.isDirect) { renderForecastRealisticDirect(box, monthly, row, meta); return; }
   const nextName = monthNames[Number(monthly.targetMonth.slice(5, 7)) - 1].toLowerCase();
   const prevName = monthNames[Number(monthly.currentMonth.slice(5, 7)) - 1].toLowerCase();
   const prevGen = FCM_GENITIVE[Number(monthly.currentMonth.slice(5, 7)) - 1];

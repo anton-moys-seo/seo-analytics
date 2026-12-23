@@ -291,11 +291,12 @@
         <div class="chart-filter-bar fcm-filter-bar" aria-label="Фильтры помесячной динамики лидов">
           <div class="filter-copy">
             <span class="filter-index">1</span>
-            <div><strong>Выберите срез</strong><p>Проект; для Skillbox core — ещё и направление.</p></div>
+            <div><strong>Выберите срез</strong><p>Проект; для Skillbox core — ещё и направление, для Skillfactory и Contented — канал.</p></div>
           </div>
           <div class="controls-row chart-controls">
             <label class="select-control project-control"><span>Проект</span><select id="fcm-project"></select></label>
             <label class="select-control project-control" id="fcm-direction-control" hidden><span>Направление</span><select id="fcm-direction"></select></label>
+            <label class="select-control grain-control" id="fcm-channel-control" hidden><span>Канал</span><select id="fcm-channel"><option value="seo">SEO</option><option value="direct">Direct</option></select></label>
           </div>
         </div>
         <div class="card-heading chart-heading-safe">
@@ -306,8 +307,8 @@
           <div class="legend" aria-label="Легенда">
             <span><i class="fcm-swatch fact"></i>Факт</span>
             <span><i class="fcm-swatch remain"></i>Досчёт текущего месяца</span>
-            <span><i class="fcm-swatch trend"></i>Тренд</span>
-            <span><i class="fcm-swatch seasonal"></i>Сезонность</span>
+            <span id="fcm-legend-trend"><i class="fcm-swatch trend"></i>Тренд</span>
+            <span id="fcm-legend-seasonal"><i class="fcm-swatch seasonal"></i>Сезонность</span>
             <span id="fcm-legend-demand" hidden><i class="fcm-swatch demand"></i>Спрос</span>
             <span id="fcm-legend-real" hidden><i class="fcm-swatch real"></i>Реалистичный (коридор)</span>
             <span id="fcm-legend-target" hidden><i class="fcm-swatch target"></i>Цель</span>
