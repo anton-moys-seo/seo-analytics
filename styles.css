@@ -225,3 +225,13 @@ tr.lead-pages-active td{background:#E7E7FF}
 .fcm-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 @media (max-width:640px){.fcm-card .legend{justify-content:flex-start;max-width:none}}
 .chart .fcm-axis-narrow{font-size:10px}
+/* Реалистичный прогноз и цель (23.12.2026) */
+.fcm-bar.real{fill:#2FA84F}
+.fcm-whisker{stroke:#0E5A24;stroke-width:2}
+.fcm-target{stroke:#000000;stroke-width:2.5;stroke-dasharray:6 4}
+.fcm-real-text{fill:#1E7A38}
+.fcm-swatch.real{background:#2FA84F}.fcm-swatch.target{width:22px;height:0;border-radius:0;border-top:3px dashed #000000}
+.fcm-real{margin-top:18px;padding:18px 22px;border-radius:var(--radius-md);background:#FFFFFF;border-left:4px solid #2FA84F}
+.fcm-real h4{margin:0 0 10px;font-size:18px;font-weight:600}
+.fcm-real ul{margin:0 0 10px;padding-left:20px;line-height:1.5;font-size:15px}.fcm-real li{margin-bottom:4px}
+.fcm-real p{margin:0;font-size:13px;line-height:1.5}

@@ -1045,11 +1045,13 @@ function renderForecast() {
 
 // --- Помесячная динамика лидов (forecast.json → monthly): факт с 11.2025, текущий месяц с досчётом, следующий — сценарии. ---
 const FCM_GEN = ['январю', 'февралю', 'марту', 'апрелю', 'маю', 'июню', 'июлю', 'августу', 'сентябрю', 'октябрю', 'ноябрю', 'декабрю'];
+const FCM_GENITIVE = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
 const FCM_SHORT = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
 const FCM_SCEN = [
   { key: 'trend', label: 'Тренд', cls: 'trend' },
   { key: 'seasonal', label: 'Сезонность', cls: 'seasonal' },
   { key: 'demand', label: 'Спрос', cls: 'demand' },
+  { key: 'realistic', label: 'Реалистичный', cls: 'real' },
   { key: 'plan', label: 'План 2027', cls: 'plan' },
 ];
 state.fcmProject = state.fcmProject || 'core';
@@ -1100,24 +1102,31 @@ function renderForecastMonthly() {
   const scen = FCM_SCEN.filter((s) => row.next[s.key] !== null && row.next[s.key] !== undefined);
   $('#fcm-legend-demand').hidden = !scen.some((s) => s.key === 'demand');
   $('#fcm-legend-plan').hidden = !scen.some((s) => s.key === 'plan');
+  const hasReal = row.next.realistic != null;
+  $('#fcm-legend-real').hidden = !hasReal;
+  $('#fcm-legend-target').hidden = !hasReal;
   const asOf = formatDate(monthly.asOf);
   $('#forecast-monthly-title').textContent = `Динамика лидов SEO по месяцам · ${title}`;
-  $('#forecast-monthly-note').textContent = `${fcmMonthLabel(months[0])} — ${fcmMonthLabel(monthly.targetMonth)}. ${fcmMonthLabel(monthly.currentMonth)}: факт по ${asOf} + досчёт до конца месяца; ${fcmMonthLabel(monthly.targetMonth).toLowerCase()} — сценарии прогноза${scen.some((s) => s.key === 'plan') ? ' и рабочий план 2027 (SEO, без фида)' : ''}.`;
+  $('#forecast-monthly-note').textContent = `${fcmMonthLabel(months[0])} — ${fcmMonthLabel(monthly.targetMonth)}. ${fcmMonthLabel(monthly.currentMonth)}: факт по ${asOf} + досчёт до конца месяца; ${fcmMonthLabel(monthly.targetMonth).toLowerCase()} — сценарии прогноза${hasReal ? ', реалистичный прогноз с коридором и рекомендуемая цель по ретро-данным' : ''}${scen.some((s) => s.key === 'plan') ? ', рабочий план 2027 (SEO, без фида)' : ''}.`;
 
   const width = Math.max(300, Math.round(container.getBoundingClientRect().width));
   const narrow = width < 640;
   const height = narrow ? 320 : 380;
   const m = { top: 34, right: 12, bottom: narrow ? 46 : 44, left: narrow ? 40 : 52 };
   const innerW = width - m.left - m.right, innerH = height - m.top - m.bottom;
-  const values = [...row.fact.filter((v) => v !== null), row.curEom, ...scen.map((s) => row.next[s.key]), row.next.planOpt || 0];
+  const values = [...row.fact.filter((v) => v !== null), row.curEom, ...scen.map((s) => row.next[s.key]), row.next.planOpt || 0, row.next.realHi || 0, row.next.target || 0];
   const scale = niceScale(Math.max(1, ...values) * 1.1); // запас сверху под подписи значений
-  const slot = innerW / n;
+  // Следующий месяц шире остальных: в нём до пяти столбцов (сценарии, реалистичный, план).
+  const nextWeight = Math.min(3, Math.max(1.5, scen.length * 0.55));
+  const slot = innerW / (n - 1 + nextWeight);
+  const slotX = (i) => m.left + slot * (i <= ni ? i : i - 1 + nextWeight);
+  const slotW = (i) => (i === ni ? slot * nextWeight : slot);
   const y = (v) => m.top + innerH - (v / scale.max) * innerH;
   const showLabels = slot >= 46;
   let svg = `<svg viewBox="0 0 ${width} ${height}" aria-hidden="true"><defs><pattern id="fcm-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#C9C8FF"></rect><line x1="0" y1="0" x2="0" y2="6" stroke="#3D3BFF" stroke-width="2"></line></pattern></defs>`;
   svg += `<text class="axis-label chart-unit" x="${m.left}" y="14">Лиды SEO · по месяцам</text>`;
   // Зона прогноза: текущий и следующий месяцы.
-  svg += `<rect class="fcm-zone" x="${m.left + ci * slot}" y="${m.top - 8}" width="${(n - ci) * slot}" height="${innerH + 8}"></rect>`;
+  svg += `<rect class="fcm-zone" x="${slotX(ci)}" y="${m.top - 8}" width="${width - m.right - slotX(ci)}" height="${innerH + 8}"></rect>`;
   svg += `<text class="fcm-zone-label" x="${width - m.right - 4}" y="14" text-anchor="end">прогноз →</text>`;
   const ticks = [];
   for (let t = 0; t <= scale.max + 1e-9; t += scale.step) ticks.push(t);
@@ -1127,25 +1136,36 @@ function renderForecastMonthly() {
   });
   const label = (x, v, cls = '') => `<text class="fcm-value ${cls}" x="${x}" y="${y(v) - 6}" text-anchor="middle">${formatInt(v)}</text>`;
   months.forEach((ym, i) => {
-    const cx = m.left + slot * (i + 0.5);
+    const cx = slotX(i) + slotW(i) / 2;
     const bw = Math.max(6, slot * 0.62);
     if (i === ni) {
-      const groupW = Math.min(slot * 0.9, scen.length * 26);
+      const groupW = Math.min(slotW(i) * 0.92, scen.length * 30);
       const sw = groupW / Math.max(1, scen.length);
+      const gx = cx - groupW / 2;
       scen.forEach((s, k) => {
         const v = row.next[s.key];
-        const x0 = cx - groupW / 2 + k * sw + 1;
-        svg += `<rect class="fcm-bar ${s.cls}" x="${x0}" y="${y(v)}" width="${Math.max(2, sw - 2)}" height="${Math.max(0, m.top + innerH - y(v))}"></rect>`;
-        if (s.key === 'plan' && row.next.planOpt) svg += `<line class="fcm-plan-opt" x1="${x0}" x2="${x0 + sw - 2}" y1="${y(row.next.planOpt)}" y2="${y(row.next.planOpt)}"></line>`;
+        const x0 = gx + k * sw + 1, w0 = Math.max(2, sw - 2);
+        svg += `<rect class="fcm-bar ${s.cls}" x="${x0}" y="${y(v)}" width="${w0}" height="${Math.max(0, m.top + innerH - y(v))}"></rect>`;
+        if (s.key === 'plan' && row.next.planOpt) svg += `<line class="fcm-plan-opt" x1="${x0}" x2="${x0 + w0}" y1="${y(row.next.planOpt)}" y2="${y(row.next.planOpt)}"></line>`;
+        if (s.key === 'realistic' && row.next.realLo != null) {
+          // Коридор 20–80 % исторических ошибок метода.
+          const wx = x0 + w0 / 2, cap = Math.min(5, w0 / 2);
+          svg += `<line class="fcm-whisker" x1="${wx}" x2="${wx}" y1="${y(row.next.realHi)}" y2="${y(row.next.realLo)}"></line>`;
+          svg += `<line class="fcm-whisker" x1="${wx - cap}" x2="${wx + cap}" y1="${y(row.next.realHi)}" y2="${y(row.next.realHi)}"></line>`;
+          svg += `<line class="fcm-whisker" x1="${wx - cap}" x2="${wx + cap}" y1="${y(row.next.realLo)}" y2="${y(row.next.realLo)}"></line>`;
+        }
       });
+      if (hasReal) svg += `<line class="fcm-target" x1="${gx - 4}" x2="${gx + groupW + 4}" y1="${y(row.next.target)}" y2="${y(row.next.target)}"></line>`;
       if (!narrow) {
-        // Подпись — диапазон сценариев прогноза; план 2027 подписан отдельно над своим столбцом.
-        const fcVals = scen.filter((s) => s.key !== 'plan').map((s) => row.next[s.key]);
-        const lo = Math.min(...fcVals), hi = Math.max(...fcVals);
-        const planTop = row.next.plan != null ? Math.max(row.next.plan, row.next.planOpt || 0) : 0;
-        const labelY = Math.min(y(hi), planTop ? y(planTop) - 16 : Infinity) - 6;
-        svg += `<text class="fcm-value strong" x="${cx}" y="${labelY}" text-anchor="middle">${lo === hi ? formatInt(lo) : `${formatInt(lo)}–${formatInt(hi)}`}</text>`;
-        if (row.next.plan != null) svg += `<text class="fcm-value" x="${cx}" y="${y(planTop) - 5}" text-anchor="middle">план ${formatInt(row.next.plan)}</text>`;
+        const top = Math.max(...scen.map((s) => row.next[s.key]), row.next.planOpt || 0, row.next.realHi || 0, row.next.target || 0);
+        if (hasReal) {
+          svg += `<text class="fcm-value strong fcm-real-text" x="${cx}" y="${y(top) - 22}" text-anchor="middle">≈ ${formatInt(row.next.realistic)}</text>`;
+          svg += `<text class="fcm-value" x="${cx}" y="${y(top) - 8}" text-anchor="middle">цель ${formatInt(row.next.target)}</text>`;
+        } else {
+          const fcVals = scen.filter((s) => s.key !== 'plan').map((s) => row.next[s.key]);
+          const lo = Math.min(...fcVals), hi = Math.max(...fcVals);
+          svg += `<text class="fcm-value strong" x="${cx}" y="${y(top) - 6}" text-anchor="middle">${lo === hi ? formatInt(lo) : `${formatInt(lo)}–${formatInt(hi)}`}</text>`;
+        }
       }
     } else if (i === ci) {
       const fact = row.fact[i] || 0;
@@ -1167,7 +1187,7 @@ function renderForecastMonthly() {
       svg += `<text class="axis-label" x="${cx}" y="${height - m.bottom + 18}" text-anchor="middle">${FCM_SHORT[mm - 1]}</text>`;
       if (mm === 1 || i === 0) svg += `<text class="axis-label fcm-year" x="${cx}" y="${height - m.bottom + 34}" text-anchor="middle">${ym.slice(0, 4)}</text>`;
     }
-    svg += `<rect class="fcm-hit" data-i="${i}" x="${m.left + slot * i}" y="${m.top - 8}" width="${slot}" height="${innerH + 8}"></rect>`;
+    svg += `<rect class="fcm-hit" data-i="${i}" x="${slotX(i)}" y="${m.top - 8}" width="${slotW(i)}" height="${innerH + 8}"></rect>`;
   });
   svg += `<line class="axis-line" x1="${m.left}" x2="${width - m.right}" y1="${m.top + innerH}" y2="${m.top + innerH}"></line></svg>`;
   container.innerHTML = svg;
@@ -1175,7 +1195,8 @@ function renderForecastMonthly() {
   const tooltipHtml = (i) => {
     const head = `<strong>${fcmMonthLabel(months[i])}</strong><br>`;
     if (i === ni) {
-      return head + scen.map((s) => `${s.label}: <b>${formatInt(row.next[s.key])}</b>${s.key === 'plan' && row.next.planOpt ? ` (оптимистичный ${formatInt(row.next.planOpt)})` : ''}`).join('<br>');
+      return head + scen.map((s) => `${s.label}: <b>${formatInt(row.next[s.key])}</b>${s.key === 'plan' && row.next.planOpt ? ` (оптимистичный ${formatInt(row.next.planOpt)})` : ''}${s.key === 'realistic' ? ` (коридор ${formatInt(row.next.realLo)}–${formatInt(row.next.realHi)})` : ''}`).join('<br>')
+        + (hasReal ? `<br>Рекомендуемая цель: <b>${formatInt(row.next.target)}</b>` : '');
     }
     if (i === ci) return head + `Факт по ${asOf}: <b>${formatInt(row.fact[i])}</b><br>Досчёт: +${formatInt(row.curRemaining)}<br>Итог месяца (прогноз): <b>${formatInt(row.curEom)}</b>`;
     const prev = i > 0 ? row.fact[i - 1] : null;
@@ -1200,10 +1221,39 @@ function renderForecastMonthly() {
   const parts = [
     `Пик — ${fcmMonthLabel(months[peakI]).toLowerCase()}: ${formatInt(peak)}.`,
     `${fcmMonthLabel(monthly.currentMonth)}: факт ${formatInt(row.fact[ci])} по ${asOf} + досчёт ${formatInt(row.curRemaining)} = ${formatInt(row.curEom)}${row.fact[ci - 1] ? ` (${row.curEom >= row.fact[ci - 1] ? '+' : '−'}${pctf.format(Math.abs(row.curEom / row.fact[ci - 1] - 1))} к ${FCM_GEN[Number(months[ci - 1].slice(5, 7)) - 1]})` : ''}.`,
-    `${fcmMonthLabel(monthly.targetMonth)}: ${scen.map((s) => `${s.label.toLowerCase()} ${formatInt(row.next[s.key])}`).join(', ')}.`,
+    `${fcmMonthLabel(monthly.targetMonth)}: ${scen.filter((s) => s.key !== 'realistic').map((s) => `${s.label.toLowerCase()} ${formatInt(row.next[s.key])}`).join(', ')}.`,
   ];
   const full = months.slice(0, ci).map((ym, i) => `${fcmMonthLabel(ym)} — ${formatInt(row.fact[i])}`).join('; ');
   $('#forecast-monthly-summary').innerHTML = `${fcmEsc(parts.join(' '))}${state.fcmProject === 'core' && state.fcmDirection !== 'all' && monthly.legacyNote ? ` <span class="fcm-soft">${fcmEsc(monthly.legacyNote)}</span>` : ''}<span class="fcm-sr"> Факт по месяцам: ${fcmEsc(full)}.</span>`;
+  renderForecastRealistic(monthly, row);
+}
+
+// Блок «Реалистичный прогноз и цель»: значения, сравнение с планом и проверка метода на ретро-данных.
+function renderForecastRealistic(monthly, row) {
+  const box = $('#forecast-monthly-real');
+  if (!box) return;
+  const nx = row.next, info = row.realisticInfo, meta = monthly.realistic;
+  box.hidden = !meta || nx.realistic == null || !info;
+  if (box.hidden) return;
+  const nextName = monthNames[Number(monthly.targetMonth.slice(5, 7)) - 1].toLowerCase();
+  const prevName = monthNames[Number(monthly.currentMonth.slice(5, 7)) - 1].toLowerCase();
+  const prevGen = FCM_GENITIVE[Number(monthly.currentMonth.slice(5, 7)) - 1];
+  const pctOf = (a, b) => `${a >= b ? '+' : '−'}${pctf.format(Math.abs(a / b - 1))}`;
+  let src;
+  if (info.ratioSource === 'core') src = `сезонный переход ${prevName} → ${nextName} взят у Skillbox core (своей истории мало)`;
+  else src = `сезонный переход ${prevName} → ${nextName} в прошлые годы: ${info.ratioSource.map((r) => `${r[0].slice(0, 4)}/${r[1].slice(2, 4)} ×${nf.format(r[2])}`).join(', ')}`;
+  const planLine = nx.plan != null
+    ? `<li>Рабочий план 2027 на ${nextName}: <b>${formatInt(nx.plan)}</b> — ${nx.plan > nx.realHi ? `выше верхней границы коридора (${formatInt(nx.realHi)}): по ретро-данным такой результат маловероятен без новых точек роста` : nx.plan < nx.realLo ? `ниже нижней границы коридора (${formatInt(nx.realLo)}): по ретро-данным план, скорее всего, будет перевыполнен` : 'внутри коридора: реалистичен'}.</li>`
+    : '';
+  const ac = meta.archiveCheck;
+  const archive = ac && ac.points ? `На архиве опубликованных прогнозов (${ac.points} проверок, октябрь–ноябрь 2026, все проекты кроме СПО) средняя ошибка: реалистичный ${nf.format(ac.meanAbs.realistic)} %, «Сезонность» ${nf.format(ac.meanAbs.seasonal)} %, «Тренд» ${nf.format(ac.meanAbs.trend)} %.` : '';
+  box.innerHTML = `<h4>Реалистичный прогноз и цель на ${nextName}</h4>
+    <ul>
+      <li>Реалистичный прогноз: <b>${formatInt(nx.realistic)}</b> лидов (${pctOf(nx.realistic, row.curEom)} к итогу ${prevGen}). Коридор <b>${formatInt(nx.realLo)}–${formatInt(nx.realHi)}</b> — в него по ретро-данным попадали 6 месяцев из 10.</li>
+      <li>Рекомендуемая цель плана: <b>${formatInt(nx.target)}</b> — амбициозно, но достижимо: исторически такой уровень относительно прогноза перевыполнялся примерно в каждом третьем месяце. Выше ${formatInt(nx.realHi)} целиться без отдельных мер рискованно.</li>
+      ${planLine}
+    </ul>
+    <p class="fcm-soft">Как считаем: среднее двух методов, лучших на ретро-данных — (1) итог ${prevGen} ${formatInt(info.base)} × ${src}, с поправкой на смещение метода → ${formatInt(info.monthlyMethod)}; (2) сценарий «Сезонность» ${formatInt(info.seasonal)}. Коридор и цель — 20-й, 80-й и 65-й перцентили отношения факт/прогноз в бэктесте ${info.errorsFrom === 'own' ? `этого ряда (${info.backtestPoints} мес., ряд с ${FCM_GENITIVE[Number(info.start.slice(5, 7)) - 1]} ${info.start.slice(0, 4)}, средняя ошибка ${nf.format(info.mape)} %)` : `общего пула (у ряда мало своей истории; средняя ошибка пула ${nf.format(info.mape)} %${nx.realistic < 100 ? ', плюс случайный разброс малых чисел' : ''})`}. ${archive} ${fcmEsc(meta.caveat)}</p>`;
 }
 
 // Независимый контракт месячной истории: только release-minimal и полный куб.
