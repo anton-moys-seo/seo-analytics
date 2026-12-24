@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="media-plan.css?v=20261122-r1">
   <link rel="stylesheet" href="narrative.css?v=b4a625cae478">
   <link rel="stylesheet" href="round3.css?v=20261122-r1">
-  <link rel="stylesheet" href="traffic-forecast-2027.css?v=20261224-1">
+  <link rel="stylesheet" href="traffic-forecast-2027.css?v=20261224-2">
   <style>.nested-tab-link{align-self:center;color:var(--text);font-weight:500;text-decoration:none;padding:var(--space-3) var(--space-2)}.nested-tab-link:hover{text-decoration:underline;text-underline-offset:5px}.monthly-history-card .plan-method{color:#000000}</style>
 </head>
 <body>
@@ -525,6 +525,9 @@
         <div class="controls-row chart-controls plan-controls">
           <label class="select-control project-control"><span>Проект</span><select id="tf27-project"></select></label>
           <label class="select-control project-control"><span id="tf27-view-label">Редакция</span><select id="tf27-view"></select></label>
+          <label class="select-control grain-control tf27-month-control"><span>Месяц с</span><select id="tf27-from"></select></label>
+          <label class="select-control grain-control tf27-month-control"><span>Месяц по</span><select id="tf27-to"></select></label>
+          <button id="tf27-reset" class="observation-check" type="button" hidden>Весь период</button>
         </div>
         <div id="tf27-kpis" class="kpi-grid plan-kpis" aria-live="polite"></div>
         <article class="chart-card plan-card" aria-labelledby="tf27-chart-title">
@@ -543,9 +546,9 @@
         </article>
         <article class="table-card">
           <div class="card-heading"><div><h3>План 2027 по месяцам</h3><p id="tf27-table-note"></p></div></div>
-          <div class="table-wrap" tabindex="0" role="region" aria-label="Таблица плана 2027, прокрутка">
+          <div class="tf27-table-wrap" role="region" aria-label="Таблица плана 2027">
             <table class="plan-table tf27-table">
-              <thead><tr><th>Месяц</th><th>База</th><th>Благоприятный</th><th title="Благоприятный к базе">Коридор</th><th>Тот же месяц 2026</th><th>База к 2026</th><th>Благоприятный к 2026</th><th>Факт 2027</th><th>Статус</th></tr></thead>
+              <colgroup><col class="c-month"><col><col><col class="c-narrow"><col><col class="c-narrow"><col class="c-narrow"><col><col class="c-status"></colgroup><thead><tr><th>Месяц</th><th>База</th><th>Благо&shy;приятный</th><th title="Благоприятный к базе">Коридор</th><th>Тот же месяц 2026</th><th>База к 2026</th><th>Благо&shy;приятный к 2026</th><th>Факт 2027</th><th>Статус</th></tr></thead>
               <tbody id="tf27-table"></tbody>
             </table>
           </div>
@@ -741,7 +744,7 @@
     <span>Skillbox Analytics</span>
     <span>Power BI · Яндекс Метрика</span>
   </footer>
-  <script src="ux-shell.js?v=20261224-1" defer></script>
+  <script src="ux-shell.js?v=20261224-2" defer></script>
   <script src="experiment.js?v=20261210-1" defer></script>
   <script src="xlsx-export.js?v=20261002-1" defer></script>
   <script src="table-export.js?v=20261203-1" defer></script>
@@ -750,7 +753,7 @@
   <script src="media-plan.js?v=archive-cohort-1" defer></script>
   <script src="discover-integration.js?v=3b1c1c1e459d" defer></script>
   <script src="media-summary.js?v=53a47c59aae4" defer></script>
-  <script src="traffic-forecast-2027.js?v=20261224-2" defer></script>
+  <script src="traffic-forecast-2027.js?v=20261224-3" defer></script>
   <script src="lead-channels.js?v=20261222-1" defer></script>
   <script src="app.js?v=20261224-1" defer></script>
   <script src="round3.js?v=media-breakdown-2" defer></script>

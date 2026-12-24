@@ -6,7 +6,7 @@
   'use strict';
   const VIEW = 'traffic-forecast-2027';
   const OTHER = 'Прочие страницы';
-  const tf = { data: null, loading: null, failed: false, project: 'skillbox-media', view: 'total' };
+  const tf = { data: null, loading: null, failed: false, project: 'skillbox-media', view: 'total', from: null, to: null };
   const $ = (sel) => document.querySelector(sel);
   const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[c]));
   const MONTHS_SHORT = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
@@ -118,70 +118,100 @@
     $('#tf27-kpis').innerHTML = kp.join('');
   }
 
-  function renderChart(list) {
+  // Все месяцы графика: факт с января 2025, декабрь 2026 (оценка), план 2027.
+  function allMonths() { const v = current(); return [...v.fact.months, '2026-12', ...v.forecast.map((r) => r.month)]; }
+  function range() {
+    const months = allMonths();
+    let from = months.includes(tf.from) ? tf.from : months[0];
+    let to = months.includes(tf.to) ? tf.to : months[months.length - 1];
+    if (from > to) [from, to] = [to, from];
+    return { from, to, full: from === months[0] && to === months[months.length - 1] };
+  }
+  function renderRange() {
+    const months = allMonths(), r = range();
+    const fromSel = $('#tf27-from'), toSel = $('#tf27-to');
+    fromSel.replaceChildren(...months.map((m) => new Option(monthLabel(m), m)));
+    toSel.replaceChildren(...months.filter((m) => m >= r.from).map((m) => new Option(monthLabel(m), m)));
+    [...fromSel.options].forEach((o) => { o.disabled = o.value > r.to; });
+    fromSel.value = r.from; toSel.value = r.to;
+    $('#tf27-reset').hidden = r.full;
+    return r;
+  }
+
+  function renderChart(list, r) {
     const v = current();
-    const months = [...v.fact.months, '2026-12', ...list.map((r) => r.month)];
-    const dates = months.map((m) => `${m}-01`);
-    const n = months.length, iDec = v.fact.months.length;
-    const fact = months.map((m, i) => (i < iDec ? v.fact.values[i] : null));
+    const all = allMonths();
+    const iDec = v.fact.months.length;
+    const fact = all.map((m, i) => (i < iDec ? v.fact.values[i] : null));
     const live = liveFact(tf.project, tf.view);
     const decLive = live && live.get('2026-12');
     if (decLive && decLive.complete) fact[iDec] = decLive.sum;
-    list.forEach((r, k) => { if (r.fact && r.fact.complete) fact[iDec + 1 + k] = r.fact.sum; });
-    const est = months.map((_, i) => (i === iDec - 1 ? v.fact.values[iDec - 1] : i === iDec ? v.december.estimate : null));
-    const base = months.map((_, i) => (i === iDec ? v.december.estimate : i > iDec ? list[i - iDec - 1].base : null));
-    const fav = months.map((_, i) => (i === iDec ? v.december.estimate : i > iDec ? list[i - iDec - 1].favorable : null));
-    const ly = months.map((m, i) => (i > iDec ? (list[i - iDec - 1].prev ?? null) : null));
+    list.forEach((row, k) => { if (row.fact && row.fact.complete) fact[iDec + 1 + k] = row.fact.sum; });
+    const est = all.map((_, i) => (i === iDec - 1 ? v.fact.values[iDec - 1] : i === iDec ? v.december.estimate : null));
+    const base = all.map((_, i) => (i === iDec ? v.december.estimate : i > iDec ? list[i - iDec - 1].base : null));
+    const fav = all.map((_, i) => (i === iDec ? v.december.estimate : i > iDec ? list[i - iDec - 1].favorable : null));
+    const ly = all.map((_, i) => (i > iDec ? (list[i - iDec - 1].prev ?? null) : null));
+    const a = all.indexOf(r.from), z = all.indexOf(r.to) + 1;
+    const cut = (arr) => arr.slice(a, z);
+    const months = cut(all);
     const series = [
-      { name: 'Благоприятный', values: fav, className: 'line-plan-fav', swatch: 'fav', pointClass: 'point-fav' },
-      { name: 'База', values: base, className: 'line-plan-base', swatch: 'base' },
-      { name: 'Тот же месяц 2026', values: ly, className: 'line-tf27-ly', hideNull: true },
-      { name: 'Оценка декабря 2026', values: est, className: 'line-tf27-est', hideNull: true },
-      { name: 'Факт', values: fact, className: 'line-primary', hideNull: true },
+      { name: 'Благоприятный', values: cut(fav), className: 'line-plan-fav', swatch: 'fav', pointClass: 'point-fav' },
+      { name: 'База', values: cut(base), className: 'line-plan-base', swatch: 'base' },
+      { name: 'Тот же месяц 2026', values: cut(ly), className: 'line-tf27-ly', hideNull: true },
+      { name: 'Оценка декабря 2026', values: cut(est), className: 'line-tf27-est', hideNull: true },
+      { name: 'Факт', values: cut(fact), className: 'line-primary', hideNull: true },
     ];
-    renderLineChart($('#tf27-chart'), dates, series, {
+    const plan = months.filter((m) => m >= '2027-01');
+    renderLineChart($('#tf27-chart'), months.map((m) => `${m}-01`), series, {
       width: window.innerWidth < 640 ? 360 : 1200,
-      band: { lower: base, upper: fav },
+      band: { lower: series[1].values, upper: series[0].values },
       axisUnit: 'SEO-визиты в месяц',
       tickFormat: (d) => shortMonth(d.slice(0, 7)),
       periodFormat: (d) => monthLabel(d.slice(0, 7)),
-      windows: [{ from: '2027-01-01', to: '2027-12-01', label: 'План 2027', className: 'tf27-window' }],
+      windows: plan.length ? [{ from: `${plan[0]}-01`, to: `${plan[plan.length - 1]}-01`, label: 'План 2027', className: 'tf27-window' }] : [],
       tooltipExtra: (i) => {
-        if (i <= iDec) return '';
-        const r = list[i - iDec - 1];
-        const st = r.fact && r.fact.complete ? status(r.fact.sum, r.base, r.favorable) : null;
-        return (r.prev ? `<br><span class="plan-sub">База к 2026: ${signedPct(r.base / r.prev - 1)}</span>` : '')
+        const gi = a + i;
+        if (gi <= iDec) return '';
+        const row = list[gi - iDec - 1];
+        const st = row.fact && row.fact.complete ? status(row.fact.sum, row.base, row.favorable) : null;
+        return (row.prev ? `<br><span class="plan-sub">База к 2026: ${signedPct(row.base / row.prev - 1)}</span>` : '')
           + (st ? `<br><span class="tt-plan ${st.cls}">${esc(st.label)}</span>` : '');
       },
     });
-    $('#tf27-chart-note').textContent = `${project().label} · ${current().label}. Факт — январь 2025 — ноябрь 2026, пунктир синим — оценка декабря 2026 по факту на ${formatDate(v.december.partialThrough)}. Зелёная полоса — коридор 2027 года между базой и благоприятным сценарием; серый пунктир — тот же месяц 2026 года.`;
+    $('#tf27-chart-note').textContent = `${project().label} · ${current().label} · ${monthLabel(r.from)} — ${monthLabel(r.to)}. Факт — по ноябрь 2026, пунктир синим — оценка декабря 2026 по факту на ${formatDate(v.december.partialThrough)}. Зелёная полоса — коридор 2027 года между базой и благоприятным сценарием; серый пунктир — тот же месяц 2026 года.`;
   }
 
-  function renderTable(list) {
-    const quarter = (k) => Math.floor(k / 3);
-    let html = '';
+  const LABELS = ['Месяц', 'База', 'Благоприятный', 'Коридор', 'Тот же месяц 2026', 'База к 2026', 'Благоприятный к 2026', 'Факт 2027', 'Статус'];
+  const tr = (cls, cells) => `<tr${cls ? ` class="${cls}"` : ''}>${cells.map((c, i) => `<td data-label="${LABELS[i]}">${c}</td>`).join('')}</tr>`;
+
+  function renderTable(list, r) {
+    const inRange = (m) => m >= r.from && m <= r.to;
+    const shown = list.filter((row) => inRange(row.month));
     const sumRow = (label, part, cls) => {
-      const b = part.reduce((a, r) => a + r.base, 0), u = part.reduce((a, r) => a + r.favorable, 0);
-      const prevOk = part.every((r) => r.prev !== null); const p = prevOk ? part.reduce((a, r) => a + r.prev, 0) : null;
-      const factOk = part.every((r) => r.fact && r.fact.complete); const f = factOk ? part.reduce((a, r) => a + r.fact.sum, 0) : null;
-      return `<tr class="${cls}"><td>${esc(label)}</td><td>${formatInt(b)}</td><td>${formatInt(u)}</td><td>${signedPct(u / b - 1)}</td>`
-        + `<td>${p === null ? '—' : formatInt(p)}</td><td>${p ? signedPct(b / p - 1) : '—'}</td><td>${p ? signedPct(u / p - 1) : '—'}</td>`
-        + `<td>${f === null ? '—' : formatInt(f)}</td><td>${f === null ? '—' : badge(status(f, b, u))}</td></tr>`;
+      const b = part.reduce((acc, x) => acc + x.base, 0), u = part.reduce((acc, x) => acc + x.favorable, 0);
+      const p = part.every((x) => x.prev !== null) ? part.reduce((acc, x) => acc + x.prev, 0) : null;
+      const f = part.every((x) => x.fact && x.fact.complete) ? part.reduce((acc, x) => acc + x.fact.sum, 0) : null;
+      return tr(cls, [esc(label), formatInt(b), formatInt(u), signedPct(u / b - 1), p === null ? '—' : formatInt(p),
+        p ? signedPct(b / p - 1) : '—', p ? signedPct(u / p - 1) : '—', f === null ? '—' : formatInt(f), f === null ? '—' : badge(status(f, b, u))]);
     };
-    list.forEach((r, k) => {
-      let factCell = '—', st = '<span class="plan-badge plan-future">Впереди</span>';
-      if (r.fact && r.fact.complete) { factCell = formatInt(r.fact.sum); st = badge(status(r.fact.sum, r.base, r.favorable)); }
-      else if (r.fact && r.fact.days) { factCell = `${formatInt(r.fact.sum)}<span class="plan-sub">по ${formatDate(r.fact.last)}, неполный</span>`; st = '<span class="plan-badge plan-future">Идёт</span>'; }
-      else if (tf.project !== 'skillbox-media' && tf.view !== 'total') { st = '<span class="plan-badge plan-future" title="Факт /glossary/ пока не входит в ежедневное обновление">Впереди</span>'; }
-      html += `<tr><td>${esc(monthLabel(r.month))}</td><td>${formatInt(r.base)}</td><td>${formatInt(r.favorable)}</td><td>${signedPct(r.favorable / r.base - 1)}</td>`
-        + `<td>${r.prev === null ? '—' : formatInt(r.prev)}${r.prevEstimate ? '<span class="plan-sub">оценка, факт по ${formatDate(current().december.partialThrough)}</span>' : ''}</td><td>${r.prev ? signedPct(r.base / r.prev - 1) : '—'}</td><td>${r.prev ? signedPct(r.favorable / r.prev - 1) : '—'}</td>`
-        + `<td>${factCell}</td><td>${st}</td></tr>`;
-      if (k % 3 === 2) html += sumRow(`${['I', 'II', 'III', 'IV'][quarter(k)]} квартал 2027`, list.slice(k - 2, k + 1), 'tf27-quarter');
+    let html = '';
+    list.forEach((row, k) => {
+      if (inRange(row.month)) {
+        let factCell = '—', st = '<span class="plan-badge plan-future">Впереди</span>';
+        if (row.fact && row.fact.complete) { factCell = formatInt(row.fact.sum); st = badge(status(row.fact.sum, row.base, row.favorable)); }
+        else if (row.fact && row.fact.days) { factCell = `${formatInt(row.fact.sum)}<span class="plan-sub">по ${formatDate(row.fact.last)}, неполный</span>`; st = '<span class="plan-badge plan-future">Идёт</span>'; }
+        const prevCell = row.prev === null ? '—' : formatInt(row.prev) + (row.prevEstimate ? `<span class="plan-sub">оценка, факт по ${formatDate(current().december.partialThrough)}</span>` : '');
+        html += tr('', [esc(monthLabel(row.month)), formatInt(row.base), formatInt(row.favorable), signedPct(row.favorable / row.base - 1), prevCell,
+          row.prev ? signedPct(row.base / row.prev - 1) : '—', row.prev ? signedPct(row.favorable / row.prev - 1) : '—', factCell, st]);
+      }
+      const q = list.slice(k - 2, k + 1);
+      if (k % 3 === 2 && q.every((x) => inRange(x.month))) html += sumRow(`${['I', 'II', 'III', 'IV'][Math.floor(k / 3)]} квартал 2027`, q, 'tf27-quarter');
     });
-    html += sumRow('Итого 2027', list, 'direction-total');
+    if (!shown.length) html = `<tr><td colspan="9" class="empty">В выбранном диапазоне нет месяцев 2027 года — план начинается с января 2027.</td></tr>`;
+    else html += sumRow(shown.length === 12 ? 'Итого 2027' : `Итого ${shortMonth(shown[0].month)} — ${shortMonth(shown[shown.length - 1].month)}`, shown, 'direction-total');
     $('#tf27-table').innerHTML = html;
     const agg = tf.view === 'total';
-    $('#tf27-table-note').textContent = `${project().label} · ${current().label}. «Тот же месяц 2026» — факт Метрики того же определения. `
+    $('#tf27-table-note').textContent = `${project().label} · ${current().label}. Таблица показывает месяцы 2027 года из выбранного диапазона; квартал — только если он попал в диапазон целиком. «Тот же месяц 2026» — факт Метрики того же определения. `
       + (agg ? 'Итог проекта: база — сумма баз сегментов, благоприятный — по ошибкам прогноза самого итога (отклонения сегментов частично гасят друг друга), поэтому он меньше суммы благоприятных сценариев сегментов.'
         : 'Благоприятный сценарий сегмента — по ошибкам прогноза этого сегмента; сумма сегментов шире коридора итога.');
   }
@@ -211,15 +241,18 @@
     $('#tf27-body').hidden = false;
     renderControls();
     const list = rows();
+    const r = renderRange();
     renderKpis(list);
-    renderChart(list);
-    renderTable(list);
+    renderChart(list, r);
+    renderTable(list, r);
     renderMethod();
   }
 
   function updateUrl() {
     const params = new URLSearchParams();
     params.set('view', VIEW); params.set('tf_project', tf.project); params.set('tf_view', tf.view);
+    const r = tf.data ? range() : null;
+    if (r && !r.full) { params.set('tf_from', r.from); params.set('tf_to', r.to); }
     (window.DashboardUrl?.replace || history.replaceState.bind(history))(null, '', `${location.pathname}?${params.toString()}${location.hash}`);
   }
 
@@ -228,6 +261,8 @@
       const params = new URLSearchParams(location.search);
       if (params.get('tf_project')) tf.project = params.get('tf_project');
       if (params.get('tf_view')) tf.view = params.get('tf_view');
+      if (/^\d{4}-\d{2}$/.test(params.get('tf_from') || '')) tf.from = params.get('tf_from');
+      if (/^\d{4}-\d{2}$/.test(params.get('tf_to') || '')) tf.to = params.get('tf_to');
       tf.loading = window.loadJSON('traffic-forecast-2027.json', { softFail: true })
         .then((d) => { if (!d || !d.projects) throw new Error('invalid'); tf.data = d; if (!d.projects[tf.project]) tf.project = 'skillbox-media'; })
         .catch(() => { tf.failed = true; });
@@ -240,6 +275,9 @@
   function setup() {
     $('#tf27-project')?.addEventListener('change', (e) => { tf.project = e.target.value; tf.view = 'total'; render(); updateUrl(); });
     $('#tf27-view')?.addEventListener('change', (e) => { tf.view = e.target.value; render(); updateUrl(); });
+    $('#tf27-from')?.addEventListener('change', (e) => { tf.from = e.target.value; if (tf.to && tf.to < tf.from) tf.to = tf.from; render(); updateUrl(); });
+    $('#tf27-to')?.addEventListener('change', (e) => { tf.to = e.target.value; render(); updateUrl(); });
+    $('#tf27-reset')?.addEventListener('click', () => { tf.from = null; tf.to = null; render(); updateUrl(); });
     let lastWidth = window.innerWidth, timer;
     window.addEventListener('resize', () => {
       clearTimeout(timer);

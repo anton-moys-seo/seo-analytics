@@ -41,7 +41,7 @@
     'products-sf-cd': ['ps_school', 'ps_page', 'ps_engine', 'ps_metric', 'ps_grain', 'ps_from', 'ps_to', 'ps_focus'],
     integrations: ['in_month', 'in_school', 'in_chain'],
     'plan-2027': ['brand', 'feed', 'channel', 'from'],
-    'traffic-forecast-2027': ['tf_project', 'tf_view'],
+    'traffic-forecast-2027': ['tf_project', 'tf_view', 'tf_from', 'tf_to'],
   };
   const owner = (view) => view === 'forecast' ? 'leads' : view;
   const keysFor = (view) => URL_KEYS[owner(view)] || [];

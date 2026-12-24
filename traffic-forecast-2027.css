@@ -5,7 +5,29 @@
 #traffic-forecast-2027 .chart .chart-window.tf27-window{fill:rgba(47,168,79,.05)}
 .legend-line.tf27-est{background:transparent;height:0;border-top:3px dotted #3D3BFF}
 .legend-line.tf27-ly{background:transparent;height:0;border-top:2px dotted #9A9A9A}
-.tf27-table td,.tf27-table th{white-space:nowrap}
 .tf27-table tr.tf27-quarter td{background:#F2F2F2;font-weight:600}
 .tf27-method>div p{margin:10px 0;line-height:1.5}
 #tf27-status:empty{display:none}
+.tf27-month-control{flex:0 1 170px!important;min-width:140px!important}
+#tf27-reset{align-self:flex-end;margin-bottom:12px}
+/* Таблица по ширине страницы, без горизонтальной прокрутки */
+.tf27-table-wrap{width:100%;overflow:visible}
+.tf27-table{width:100%;table-layout:fixed}
+.tf27-table col.c-month{width:15%}.tf27-table col.c-narrow{width:9%}.tf27-table col.c-status{width:11%}
+.tf27-table th,.tf27-table td{white-space:normal!important;overflow-wrap:anywhere;padding:10px 8px!important;font-size:14px;line-height:1.3;vertical-align:middle}
+.tf27-table th{hyphens:manual}
+.tf27-table .plan-badge{white-space:nowrap;font-size:12px;padding:3px 8px}
+@media (max-width:1100px){.tf27-table th,.tf27-table td{font-size:13px;padding:8px 6px!important}}
+/* Узкий экран: строка таблицы превращается в карточку с подписями */
+@media (max-width:760px){
+  .tf27-table,.tf27-table tbody,.tf27-table tr,.tf27-table td{display:block;width:100%}
+  .tf27-table colgroup,.tf27-table thead{display:none}
+  .tf27-table tr{margin:0 0 10px;border-radius:12px;overflow:hidden;background:#F5F5F5}
+  .tf27-table td{display:flex;justify-content:space-between;gap:12px;background:transparent!important;padding:6px 12px!important;text-align:right}
+  .tf27-table td::before{content:attr(data-label);font-weight:500;color:#555555;text-align:left}
+  .tf27-table td:first-child{font-weight:600;font-size:15px;background:#E6E6E6!important}
+  .tf27-table td:first-child::before{content:none}
+  .tf27-table tr.direction-total td{background:#000000!important;color:#FFFFFF}
+  .tf27-table tr.direction-total td::before{color:#CCCCCC}
+  .tf27-table td .plan-sub{display:inline;margin-left:6px}
+}
