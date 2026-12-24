@@ -214,6 +214,7 @@ function renderLineChart(container, dates, series, options = {}) {
   const height = width < 600 ? 310 : 340;
   const margin = { top: options.events?.length ? 70 : 52, right: 24, bottom: 42, left: 58 };
   const valueFormat = options.valueFormat || formatNumber;
+  const periodFormat = options.periodFormat || formatDate;
   const axisFormat = options.axisFormat || (options.valueFormat ? valueFormat : formatCompact);
   const seriesFormat = (item, value) => (item.format || valueFormat)(value);
   const innerW = width - margin.left - margin.right;
@@ -263,7 +264,7 @@ function renderLineChart(container, dates, series, options = {}) {
   tickIndexes.forEach((index) => {
     const xx = x(index);
     svg += `<line class="axis-line" x1="${xx}" y1="${margin.top+innerH}" x2="${xx}" y2="${margin.top+innerH+6}"></line>`;
-    svg += `<text class="axis-label" x="${xx}" y="${height-20}" text-anchor="middle">${esc(formatDate(dates[index]).slice(0,5))}</text>`;
+    svg += `<text class="axis-label" x="${xx}" y="${height-20}" text-anchor="middle">${esc(options.tickFormat ? options.tickFormat(dates[index]) : formatDate(dates[index]).slice(0,5))}</text>`;
   });
 
   // Зона отклонения план/факт: та же разница «факт минус план», что и в KPI, только нарисованная.
@@ -371,7 +372,7 @@ function renderLineChart(container, dates, series, options = {}) {
   const dataDetails = container.querySelector('.chart-data');
   dataDetails.addEventListener('toggle', () => {
     const body = dataDetails.querySelector('tbody');
-    if (dataDetails.open && !body.children.length) body.innerHTML = dates.map((date, i) => `<tr><th scope="row">${esc(formatDate(date))}</th>${series.map((s) => `<td>${s.values[i] === null || s.values[i] === undefined ? '—' : esc(seriesFormat(s, s.values[i]))}</td>`).join('')}</tr>`).join('');
+    if (dataDetails.open && !body.children.length) body.innerHTML = dates.map((date, i) => `<tr><th scope="row">${esc(periodFormat(date))}</th>${series.map((s) => `<td>${s.values[i] === null || s.values[i] === undefined ? '—' : esc(seriesFormat(s, s.values[i]))}</td>`).join('')}</tr>`).join('');
   });
   container.setAttribute('role', 'group');
   const chartSvg = container.querySelector('svg');
@@ -392,7 +393,7 @@ function renderLineChart(container, dates, series, options = {}) {
     if (!event || event.pointerType === 'touch') tooltip.classList.remove('visible');
     const xx = x(index);
     hover.setAttribute('x1', xx); hover.setAttribute('x2', xx); hover.setAttribute('visibility', 'visible');
-    let content = `<strong>${formatDate(dates[index])}</strong>`;
+    let content = `<strong>${periodFormat(dates[index])}</strong>`;
     series.forEach((item, seriesIndex) => {
       const swatch = item.className.includes('primary') ? 'tt-dot primary' : 'tt-dot';
       const value = item.values[index];
@@ -443,7 +444,7 @@ function renderLineChart(container, dates, series, options = {}) {
     const index = event.key === 'Home' ? 0 : event.key === 'End' ? dates.length - 1 : Math.max(0, Math.min(dates.length - 1, selected + (event.key === 'ArrowLeft' ? -1 : 1)));
     showPoint(index);
   });
-  readout.textContent = `${formatDate(dates[selected])} · ${series.map((s) => `${s.name}: ${s.values[selected] === null || s.values[selected] === undefined ? '—' : seriesFormat(s, s.values[selected])}`).join(' · ')}`;
+  readout.textContent = `${periodFormat(dates[selected])} · ${series.map((s) => `${s.name}: ${s.values[selected] === null || s.values[selected] === undefined ? '—' : seriesFormat(s, s.values[selected])}`).join(' · ')}`;
   if (hadFocus) chartSvg.focus({ preventScroll: true });
   hit.addEventListener('mouseleave', () => {
     hover.setAttribute('visibility', 'hidden');
@@ -1726,7 +1727,7 @@ function loadUrlState() {
   };
   const leads = context('leads'), media = context('media');
   const dateParam = (source, name) => /^\d{4}-\d{2}-\d{2}$/.test(source.get(name) || '') ? source.get(name) : null;
-  if (['leads', 'integrations', 'media', 'media-summary', 'updates-all', 'experiment', 'forecast'].includes(params.get('view'))) state.view = params.get('view');
+  if (['leads', 'integrations', 'media', 'media-summary', 'updates-all', 'traffic-forecast-2027', 'experiment', 'forecast'].includes(params.get('view'))) state.view = params.get('view');
   if (state.data.leads.entities.some((item) => item.id === leads.get('lead'))) state.leadId = leads.get('lead');
   if (leads.get('page')) {
     const entity = state.data.leads.entities.find((item) => item.id === state.leadId);
@@ -1753,6 +1754,7 @@ function loadUrlState() {
 function updateUrl() {
   if (state.view === 'integrations') { if (window.updateIntegrationsUrl) window.updateIntegrationsUrl(); return; }
   if (state.view === 'updates-all') { if (window.updateUpdatesAllUrl) window.updateUpdatesAllUrl(); return; }
+  if (state.view === 'traffic-forecast-2027') { if (window.updateTrafficForecastUrl) window.updateTrafficForecastUrl(); return; }
   if (state.view === 'experiment') { if (window.updateExperimentUrl) window.updateExperimentUrl(); return; }
   const params = new URLSearchParams();
   params.set('view', state.view);
@@ -1784,7 +1786,7 @@ function activateView(target, syncUrl = true) {
   state.view = target;
   if (target !== 'media') window.DiscoverBridge?.sync({ view: target, project: state.mediaId, ready: Boolean(state.data) });
   if (state.data?.meta?.asOf) $('#as-of').textContent = `Данные по ${formatDate(state.data.meta.asOf)}`;
-  const isMedia = ['media', 'media-summary', 'updates-all'].includes(target);
+  const isMedia = ['media', 'media-summary', 'updates-all', 'traffic-forecast-2027'].includes(target);
   const isLeads = ['leads', 'integrations'].includes(target);
   document.querySelectorAll('.section-tabs .tab-button').forEach((button) => {
     const active = button.dataset.target === (isMedia ? 'media' : isLeads ? 'leads' : target);
@@ -1807,6 +1809,7 @@ function activateView(target, syncUrl = true) {
   if (target === 'integrations') { if (window.ensureIntegrations) window.ensureIntegrations(); }
   else if (target === 'updates-all') { if (window.ensureUpdatesAll) window.ensureUpdatesAll(); }
   else if (target === 'media-summary') { if (window.ensureMediaSummary) window.ensureMediaSummary(); }
+  else if (target === 'traffic-forecast-2027') { if (window.ensureTrafficForecast2027) window.ensureTrafficForecast2027(); }
   else if (target === 'experiment') { if (window.renderExperiment) window.renderExperiment(); }
   else if (target === 'media') renderMedia();
   else if (target === 'leads') { renderLead(); renderDirection(); window.ensureLeadChannels?.(); }

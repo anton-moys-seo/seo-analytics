@@ -41,6 +41,7 @@
     'products-sf-cd': ['ps_school', 'ps_page', 'ps_engine', 'ps_metric', 'ps_grain', 'ps_from', 'ps_to', 'ps_focus'],
     integrations: ['in_month', 'in_school', 'in_chain'],
     'plan-2027': ['brand', 'feed', 'channel', 'from'],
+    'traffic-forecast-2027': ['tf_project', 'tf_view'],
   };
   const owner = (view) => view === 'forecast' ? 'leads' : view;
   const keysFor = (view) => URL_KEYS[owner(view)] || [];
@@ -214,6 +215,7 @@
       { view: 'media', label: 'Трафик', hint: 'SEO и прямой трафик, редакции', icon: 'traffic' },
       { view: 'media-summary', label: 'Сводка Media', hint: 'Keys.so и месячные данные по редакциям', icon: 'stack' },
       { view: 'updates-all', label: 'Апдейты ALL', hint: 'Все апдейты: трафик, позиции, сигналы', icon: 'stack' },
+      { view: 'traffic-forecast-2027', label: 'Прогноз трафика 2027', hint: 'План SEO по месяцам: база и благоприятный', icon: 'forecast' },
     ] },
     { id: 'experiment', title: 'Эксперименты', tone: 'pink', items: [
       { view: 'experiment', label: afterColon(tabText('experiment'), 'Эксперимент'), hint: 'Лендинги: визиты, лиды, продажи', icon: 'flask' },
@@ -225,7 +227,7 @@
   // --- Свежесть: дата среза из meta каждого JSON, как только раздел его загрузил. ---
   const FILE_VIEWS = {
     'data.json': ['leads', 'media'], 'forecast.json': ['forecast'], 'updates-all.json': ['updates-all'], 'experiment.json': ['experiment'],
-    'products-sf-cd.json': ['products-sf-cd'], 'integrations.json': ['integrations'], 'media-summary.json': ['media-summary'],
+    'products-sf-cd.json': ['products-sf-cd'], 'integrations.json': ['integrations'], 'media-summary.json': ['media-summary'], 'traffic-forecast-2027.json': ['traffic-forecast-2027'],
   };
   const fresh = {};
   function recordMeta(name, data) {

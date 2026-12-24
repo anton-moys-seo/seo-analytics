@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="media-plan.css?v=20261122-r1">
   <link rel="stylesheet" href="narrative.css?v=b4a625cae478">
   <link rel="stylesheet" href="round3.css?v=20261122-r1">
+  <link rel="stylesheet" href="traffic-forecast-2027.css?v=20261224-1">
   <style>.nested-tab-link{align-self:center;color:var(--text);font-weight:500;text-decoration:none;padding:var(--space-3) var(--space-2)}.nested-tab-link:hover{text-decoration:underline;text-underline-offset:5px}.monthly-history-card .plan-method{color:#000000}</style>
 </head>
 <body>
@@ -72,6 +73,7 @@
         <button class="nested-tab" data-target="media" type="button">Трафик</button>
         <button class="nested-tab" data-target="updates-all" type="button">Апдейты ALL</button>
         <button class="nested-tab" data-target="media-summary" type="button">Сводка Media</button>
+        <button class="nested-tab" data-target="traffic-forecast-2027" type="button">Прогноз трафика 2027</button>
       </nav>
     </div>
 
@@ -516,6 +518,42 @@
     </section>
 
 
+    <section id="traffic-forecast-2027" class="dashboard-section" hidden aria-labelledby="tf27-heading">
+      <div class="section-heading"><div><p class="eyebrow">Медиатрафик · план SEO</p><h2 id="tf27-heading">Прогноз трафика 2027</h2><p>План SEO-трафика по месяцам 2027 года: коридор между базой и благоприятным сценарием. Факт месяца в коридоре — норма, выше благоприятного — сильный результат, ниже базы — отставание.</p></div></div>
+      <p id="tf27-status" class="empty" role="status" aria-live="polite"></p>
+      <div id="tf27-body" hidden>
+        <div class="controls-row chart-controls plan-controls">
+          <label class="select-control project-control"><span>Проект</span><select id="tf27-project"></select></label>
+          <label class="select-control project-control"><span id="tf27-view-label">Редакция</span><select id="tf27-view"></select></label>
+        </div>
+        <div id="tf27-kpis" class="kpi-grid plan-kpis" aria-live="polite"></div>
+        <article class="chart-card plan-card" aria-labelledby="tf27-chart-title">
+          <div class="card-heading media-chart-heading plan-chart-heading">
+            <div class="chart-copy"><h3 id="tf27-chart-title">Динамика по месяцам и коридор 2027</h3><p id="tf27-chart-note"></p></div>
+            <div class="legend" aria-label="Легенда">
+              <span><i class="legend-line seo"></i>Факт</span>
+              <span><i class="legend-line tf27-est"></i>Оценка декабря 2026</span>
+              <span><i class="legend-line plan-base"></i>База</span>
+              <span><i class="legend-line plan-fav"></i>Благоприятный</span>
+              <span><i class="legend-band"></i>Коридор нормы</span>
+              <span><i class="legend-line tf27-ly"></i>Тот же месяц 2026</span>
+            </div>
+          </div>
+          <div id="tf27-chart" class="chart" role="group" aria-label="SEO-визиты по месяцам: факт и коридор плана 2027"></div>
+        </article>
+        <article class="table-card">
+          <div class="card-heading"><div><h3>План 2027 по месяцам</h3><p id="tf27-table-note"></p></div></div>
+          <div class="table-wrap" tabindex="0" role="region" aria-label="Таблица плана 2027, прокрутка">
+            <table class="plan-table tf27-table">
+              <thead><tr><th>Месяц</th><th>База</th><th>Благоприятный</th><th title="Благоприятный к базе">Коридор</th><th>Тот же месяц 2026</th><th>База к 2026</th><th>Благоприятный к 2026</th><th>Факт 2027</th><th>Статус</th></tr></thead>
+              <tbody id="tf27-table"></tbody>
+            </table>
+          </div>
+        </article>
+        <details class="plan-method tf27-method"><summary>Методика и ограничения</summary><div id="tf27-method"></div></details>
+      </div>
+    </section>
+
     <section id="media-summary" class="dashboard-section" aria-labelledby="ms-heading">
       <div class="section-heading"><div><p class="eyebrow">Встречи с Медиа</p><h2 id="ms-heading">Сводка Media</h2><p>Skillbox Media, блог Skillfactory и медиа Contented: месячный срез по разделам и поисковым системам</p></div></div>
       <div class="ms-controls controls-row chart-controls">
@@ -703,7 +741,7 @@
     <span>Skillbox Analytics</span>
     <span>Power BI · Яндекс Метрика</span>
   </footer>
-  <script src="ux-shell.js?v=20261207-1" defer></script>
+  <script src="ux-shell.js?v=20261224-1" defer></script>
   <script src="experiment.js?v=20261210-1" defer></script>
   <script src="xlsx-export.js?v=20261002-1" defer></script>
   <script src="table-export.js?v=20261203-1" defer></script>
@@ -712,8 +750,9 @@
   <script src="media-plan.js?v=archive-cohort-1" defer></script>
   <script src="discover-integration.js?v=3b1c1c1e459d" defer></script>
   <script src="media-summary.js?v=53a47c59aae4" defer></script>
+  <script src="traffic-forecast-2027.js?v=20261224-2" defer></script>
   <script src="lead-channels.js?v=20261222-1" defer></script>
-  <script src="app.js?v=20261222-1" defer></script>
+  <script src="app.js?v=20261224-1" defer></script>
   <script src="round3.js?v=media-breakdown-2" defer></script>
 </body>
 </html>
