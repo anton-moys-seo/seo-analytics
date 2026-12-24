@@ -31,3 +31,10 @@
   .tf27-table tr.direction-total td::before{color:#CCCCCC}
   .tf27-table td .plan-sub{display:inline;margin-left:6px}
 }
+/* Липкая шапка: таблица плана прилипает под верхней панелью, таблица значений графика — внутри своей области прокрутки */
+.tf27-table{border-collapse:separate}
+.tf27-table thead th{position:sticky;top:var(--topbar-h,64px);z-index:5;background:#000000;color:#FFFFFF;box-shadow:0 -4px 0 #FFFFFF}
+#tf27-chart .chart-data .table-wrap{overflow:visible;max-height:none}
+#tf27-chart .chart-data table{border-collapse:separate}
+#tf27-chart .chart-data thead th{position:sticky;top:var(--topbar-h,64px);z-index:5;background:#000000;color:#FFFFFF}
+#tf27-chart .chart-data tbody th{white-space:nowrap}
