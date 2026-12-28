@@ -1,5 +1,10 @@
 /* Вкладка «Прогноз трафика 2027». Базовые стили коридора — media-plan.css. */
 #traffic-forecast-2027 .plan-controls{margin:0 0 20px}
+#traffic-forecast-2027 .legend [hidden]{display:none}
+#traffic-forecast-2027 .legend b{font-weight:inherit}
+#traffic-forecast-2027 .chart .line-tf27-target{fill:none;stroke:#a84914;stroke-width:3;stroke-linecap:round}
+#traffic-forecast-2027 .chart .point-tf27-target,.tooltip .tt-dot.tf27-target{fill:#a84914;background:#a84914}
+.legend-line.tf27-target{background:#a84914}
 #traffic-forecast-2027 .chart .line-tf27-est{fill:none;stroke:#3D3BFF;stroke-width:2.4;stroke-dasharray:4 5;stroke-linecap:round}
 #traffic-forecast-2027 .chart .line-tf27-ly{fill:none;stroke:#9A9A9A;stroke-width:1.6;stroke-dasharray:2 5;stroke-linecap:round}
 #traffic-forecast-2027 .chart .chart-window.tf27-window{fill:rgba(47,168,79,.05)}

@@ -1,7 +1,5 @@
-/* Прогноз SEO-трафика 2027: коридор «база — благоприятный» по месяцам для Skillbox Media (итог и редакции),
-   блога Skillfactory и медиа Contented (весь хост, без глоссария, глоссарий).
-   Данные — traffic-forecast-2027.json (статичный расчёт на срез, метод плана IV квартала 2026 во вкладке «Трафик»).
-   Факт 2027 года подтягивается из data.json по мере ежедневного обновления, где срез есть в данных вкладки «Трафик». */
+/* Прогноз SEO-трафика 2027. Skillbox Media: сезонная база и цели по визитам без роботов.
+   Skillfactory и Contented: исходный коридор. Источники факта различаются по проектам. */
 (function () {
   'use strict';
   const VIEW = 'traffic-forecast-2027';
@@ -27,10 +25,28 @@
 
   function project() { return tf.data.projects[tf.project]; }
   function current() { const p = project(); return p.views.find((v) => v.id === tf.view) || p.views[0]; }
+  const growth = () => project().planMethod === 'seasonal-growth-v1';
+  const unit = () => growth() ? 'SEO-визиты без роботов' : 'SEO-визиты';
+  function goalStatus(fact, base, plan, ambition) {
+    if (![fact, base, plan, ambition].every(Number.isFinite) || plan <= 0) return null;
+    if (fact >= ambition) return { key: 'top', cls: 'plan-top', short: 'Цель достигнута', label: 'Достигнута амбициозная цель' };
+    if (fact >= plan) return { key: 'norm', cls: 'plan-norm', short: 'План выполнен', label: 'План выполнен' };
+    if (fact >= base) return { key: 'low', cls: 'plan-low', short: 'Ниже плана', label: 'Выше базы или на её уровне, ниже плана' };
+    return { key: 'low', ...STATUS.low };
+  }
+  const rowStatus = (fact, row) => growth() ? goalStatus(fact, row.base, row.plan, row.favorable) : status(fact, row.base, row.favorable);
+  function cleanFact(viewId) {
+    const clean = tf.clean;
+    if (!clean || clean.meta?.schema !== 'skillbox-media-clean-fact-v1' || !Array.isArray(clean.dates)) return null;
+    const values = clean.views?.[viewId];
+    if (!Array.isArray(values) || values.length !== clean.dates.length) return null;
+    return aggregateFact(clean.dates, values, clean.meta.asOf);
+  }
 
   // Факт из data.json (ежедневная вкладка «Трафик») по месяцам начиная с декабря 2026.
   // Срезы /glossary/ Skillfactory и Contented в data.json нет — для них факт 2027 пока не показывается.
   function liveFact(projectId, viewId) {
+    if (growth()) return cleanFact(viewId);
     const media = typeof state !== 'undefined' && state.data && state.data.media;
     if (!media) return null;
     const p = media.projects.find((x) => x.id === projectId);
@@ -51,9 +67,13 @@
       }
     } else if (viewId === 'total') values = p.seo;
     if (!values) return null;
-    const asOf = state.data.meta.asOf;
+    return aggregateFact(p.dates, values, state.data.meta.asOf);
+  }
+
+  function aggregateFact(dates, values, asOf) {
     const byMonth = new Map();
-    p.dates.forEach((d, i) => {
+    dates.forEach((d, i) => {
+      if (d > asOf) return;
       const m = d.slice(0, 7);
       if (m < '2026-12') return;
       const row = byMonth.get(m) || { sum: 0, days: 0, missing: 0, last: d };
@@ -103,6 +123,26 @@
     const v = current();
     const base = v.total2027.base, fav = v.total2027.favorable, ref = v.fact2026.withDecemberEstimate;
     const done = list.filter((r) => r.fact && r.fact.complete);
+    if (growth()) {
+      const p = v.total2027.plan, gross = v.total2027AllVisits;
+      const roundedGross = (x) => `${(x / 1e6).toFixed(1).replace('.', ',')} млн`;
+      const equiv = (key) => gross ? ` · оценка с роботами ≈ ${roundedGross(gross[key])}` : '';
+      const kp = [
+        kpi('Новая база + сезонность', formatInt(base), `Визиты без роботов · ${signedPct(base / ref - 1)} к 2026`),
+        kpi('План развития', formatInt(p), `Визиты без роботов · ${signedPct(p / base - 1)} к базе${equiv('plan')}`, true),
+        kpi('Амбициозная цель', formatInt(fav), `Визиты без роботов · ${signedPct(fav / base - 1)} к базе${equiv('favorable')}`),
+      ];
+      if (done.length) {
+        const totals = (k) => done.reduce((n, r) => n + r[k], 0);
+        const f = done.reduce((n, r) => n + r.fact.sum, 0), target = totals('plan');
+        const st = goalStatus(f, totals('base'), target, totals('favorable'));
+        kp.push(kpi('Выполнение плана 2027', target > 0 ? pctf.format(f / target) : '—', `${done.length} полн. мес. · факт ${formatInt(f)}, план ${formatInt(target)}`, false, '', st ? `plan-kpi-${st.key === 'norm' ? 'good' : st.key}` : ''));
+      } else {
+        kp.push(kpi('2026 год', formatInt(ref), 'Визиты без роботов · январь–ноябрь и оценка декабря на дату расчёта'));
+      }
+      $('#tf27-kpis').innerHTML = kp.join('');
+      return;
+    }
     const kp = [
       kpi('База 2027', formatInt(base), `${signedPct(base / ref - 1)} к 2026 году (янв–ноя факт + оценка декабря ${formatInt(v.december.estimate)})`, true),
       kpi('Благоприятный 2027', formatInt(fav), `${signedPct(fav / ref - 1)} к 2026 году · коридор ${signedPct(fav / base - 1)} над базой`),
@@ -148,8 +188,9 @@
     if (decLive && decLive.complete) fact[iDec] = decLive.sum;
     list.forEach((row, k) => { if (row.fact && row.fact.complete) fact[iDec + 1 + k] = row.fact.sum; });
     const est = all.map((_, i) => (i === iDec - 1 ? v.fact.values[iDec - 1] : i === iDec ? v.december.estimate : null));
-    const base = all.map((_, i) => (i === iDec ? v.december.estimate : i > iDec ? list[i - iDec - 1].base : null));
-    const fav = all.map((_, i) => (i === iDec ? v.december.estimate : i > iDec ? list[i - iDec - 1].favorable : null));
+    const start = growth() ? null : v.december.estimate;
+    const base = all.map((_, i) => (i === iDec ? start : i > iDec ? list[i - iDec - 1].base : null));
+    const fav = all.map((_, i) => (i === iDec ? start : i > iDec ? list[i - iDec - 1].favorable : null));
     const ly = all.map((_, i) => (i > iDec ? (list[i - iDec - 1].prev ?? null) : null));
     const a = all.indexOf(r.from), z = all.indexOf(r.to) + 1;
     const cut = (arr) => arr.slice(a, z);
@@ -162,10 +203,17 @@
       { name: 'Факт', values: cut(fact), className: 'line-primary', hideNull: true },
     ];
     const plan = months.filter((m) => m >= '2027-01');
+    const band = { lower: series[1].values, upper: series[0].values };
+    if (growth()) {
+      series[0].name = 'Амбициозная цель';
+      series[1].name = 'Новая база + сезонность';
+      const target = all.map((_, i) => i > iDec ? list[i - iDec - 1].plan : null);
+      series.splice(2, 0, { name: 'План развития', values: cut(target), className: 'line-tf27-target', swatch: 'tf27-target', pointClass: 'point-tf27-target', hideNull: true });
+    }
     renderLineChart($('#tf27-chart'), months.map((m) => `${m}-01`), series, {
       width: window.innerWidth < 640 ? 360 : 1200,
-      band: { lower: series[1].values, upper: series[0].values },
-      axisUnit: 'SEO-визиты в месяц',
+      band: growth() ? undefined : band,
+      axisUnit: `${unit()} в месяц`,
       tickFormat: (d) => shortMonth(d.slice(0, 7)),
       periodFormat: (d) => monthLabel(d.slice(0, 7)),
       windows: plan.length ? [{ from: `${plan[0]}-01`, to: `${plan[plan.length - 1]}-01`, label: 'План 2027', className: 'tf27-window' }] : [],
@@ -173,18 +221,54 @@
         const gi = a + i;
         if (gi <= iDec) return '';
         const row = list[gi - iDec - 1];
-        const st = row.fact && row.fact.complete ? status(row.fact.sum, row.base, row.favorable) : null;
+        const st = row.fact && row.fact.complete ? rowStatus(row.fact.sum, row) : null;
         return (row.prev ? `<br><span class="plan-sub">База к 2026: ${signedPct(row.base / row.prev - 1)}</span>` : '')
           + (st ? `<br><span class="tt-plan ${st.cls}">${esc(st.label)}</span>` : '');
       },
     });
-    $('#tf27-chart-note').textContent = `${project().label} · ${current().label} · ${monthLabel(r.from)} — ${monthLabel(r.to)}. Факт — по ноябрь 2026, пунктир синим — оценка декабря 2026 по факту на ${formatDate(v.december.partialThrough)}. Зелёная полоса — коридор 2027 года между базой и благоприятным сценарием; серый пунктир — тот же месяц 2026 года.`;
+    $('#tf27-chart-note').textContent = growth()
+      ? `${project().label} · ${current().label}. Все линии в визитах без роботов. Пунктиром показаны оценка декабря 2026 на ${formatDate(v.december.partialThrough)} и соответствующие месяцы 2026 года.`
+      : `${project().label} · ${current().label} · ${monthLabel(r.from)} — ${monthLabel(r.to)}. Факт — по ноябрь 2026, пунктир синим — оценка декабря 2026 по факту на ${formatDate(v.december.partialThrough)}. Зелёная полоса — коридор 2027 года между базой и благоприятным сценарием; серый пунктир — тот же месяц 2026 года.`;
   }
 
   const LABELS = ['Месяц', 'База', 'Благоприятный', 'Коридор', 'Тот же месяц 2026', 'База к 2026', 'Благоприятный к 2026', 'Факт 2027', 'Статус'];
   const tr = (cls, cells) => `<tr${cls ? ` class="${cls}"` : ''}>${cells.map((c, i) => `<td data-label="${LABELS[i]}">${c}</td>`).join('')}</tr>`;
 
+  function renderGrowthTable(list, r) {
+    const labels = ['Месяц', 'Новая база', 'План развития', 'Амбициозная цель', 'Тот же месяц 2026', 'План к 2026', 'Выполнение плана', 'Факт 2027', 'Статус'];
+    const shown = list.filter((x) => x.month >= r.from && x.month <= r.to);
+    const fmt = (n) => n == null ? '—' : formatInt(n);
+    const keep = (k) => (part) => part.reduce((sum, x) => sum + x[k], 0);
+    const draw = (label, row, cls = '') => {
+      const closed = row.fact?.complete, target = row.plan;
+      const fact = row.fact?.days ? `${formatInt(row.fact.sum)}${closed ? '' : `<span class="plan-sub">по ${formatDate(row.fact.last)}${row.fact.missing ? ' · есть пропуски' : ' · неполный период'}</span>`}` : '—';
+      const prev = fmt(row.prev) + (row.prevEstimate ? `<span class="plan-sub">оценка, факт по ${formatDate(current().december.partialThrough)}</span>` : '');
+      const cells = [esc(label), fmt(row.base), fmt(target), fmt(row.favorable), prev,
+        row.prev ? signedPct(target / row.prev - 1) : '—', closed && target > 0 ? pctf.format(row.fact.sum / target) : '—', fact,
+        closed ? badge(rowStatus(row.fact.sum, row)) : row.fact?.days && !row.fact.missing ? '<span class="plan-badge plan-future">Идёт</span>' : '—'];
+      return `<tr class="${cls}">${cells.map((c, i) => `<td data-label="${labels[i]}">${c}</td>`).join('')}</tr>`;
+    };
+    const sumRow = (label, part, cls) => draw(label, {
+      base: keep('base')(part), plan: keep('plan')(part), favorable: keep('favorable')(part),
+      prev: part.every((x) => x.prev != null) ? keep('prev')(part) : null,
+      prevEstimate: part.some((x) => x.prevEstimate),
+      fact: part.every((x) => x.fact?.complete) ? { days: 1, complete: true, sum: part.reduce((n, x) => n + x.fact.sum, 0) } : null,
+    }, cls);
+    const sections = shown.length ? shown.map((row) => {
+      const idx = list.indexOf(row), q = list.slice(idx - 2, idx + 1);
+      return draw(monthLabel(row.month), row) + (idx % 3 === 2 && q.every((x) => shown.includes(x))
+        ? sumRow(`${['I', 'II', 'III', 'IV'][Math.floor(idx / 3)]} квартал 2027`, q, 'tf27-quarter') : '');
+    }) : ['<tr><td colspan="9" class="empty">В выбранном диапазоне нет месяцев 2027 года.</td></tr>'];
+    if (shown.length) sections.push(sumRow(shown.length === 12 ? 'Итого 2027' : 'Итого за выбранные месяцы', shown, 'direction-total'));
+    $('#tf27-table').innerHTML = sections.join('');
+    $('#tf27-table-head').innerHTML = labels.map((s) => `<th scope="col">${s}</th>`).join('');
+    $('#tf27-table-note').textContent = 'Визиты без роботов. Выполнение = факт / план развития. Процент и статус показываем после закрытия месяца без пропусков.'
+      + (tf.view !== 'total' ? ' Значения по редакциям — распределение общего плана, без отдельных обязательств по выпуску.' : '');
+  }
+
   function renderTable(list, r) {
+    if (growth()) return renderGrowthTable(list, r);
+    $('#tf27-table-head').innerHTML = LABELS.map((s) => `<th scope="col">${s}</th>`).join('');
     const inRange = (m) => m >= r.from && m <= r.to;
     const shown = list.filter((row) => inRange(row.month));
     const sumRow = (label, part, cls) => {
@@ -218,6 +302,15 @@
 
   function renderMethod() {
     const p = project(), meta = tf.data.meta, cov = p.backtestCoverage;
+    if (growth()) {
+      $('#tf27-method').innerHTML = [
+        `<p><b>Метрика.</b> SEO-визиты в Яндекс Метрике (счётчик 45205785, последний значимый источник, вход на skillbox.ru/media/). Из факта и плановых рядов исключены визиты, которые Метрика распознала как роботные. Расчёт зафиксирован на ${formatDate(p.forecastSlice)}; факт обновляется отдельно.</p>`,
+        '<p><b>Новая база + сезонность.</b> Уровень рассчитан отдельно для Яндекса, Google и прочих поисковиков по сентябрю–декабрю 2026 года после снятия сезонности. Помесячные коэффициенты взяты из истории 2024–2026 годов. Декабрь 2026 досчитан по праздничным дням прошлых лет. Ноябрьский апдейт и отклонение декабря не переносятся отдельным множителем на весь 2027 год.</p>',
+        '<p><b>План развития.</b> За год сверх сезонной базы: около 540 тыс. визитов от обновления 30 статей в месяц, 830 тыс. от роста кликов Google на 10% к базовой траектории после выхода на целевой темп, 140 тыс. от 20 дополнительных статей в месяц. Амбициозная цель предполагает 60 обновлений, до 20% роста кликов и 40 дополнительных статей в месяц. Эффекты нарастают с лагом; эти оценки нужно сверять по факту.</p>',
+        '<p><b>Что не входит.</b> Реферальные переходы из ИИ-сервисов учитываются отдельно. Распределение по редакциям опирается на их доли в чистом трафике сентября–декабря 2026 года; это ориентир, а не утверждённые квоты. Суммы с роботами в карточках приведены для сопоставления с прежним прогнозом.</p>',
+      ].join('');
+      return;
+    }
     const acc = p.accuracy.filter((a) => [2, 4, 7, 10, 13].includes(a.h)).map((a) => `${a.h} мес. — ${pctf.format(a.wape)}`).join(', ');
     const dec = p.december;
     const num = (v) => String(v).replace('.', ',');
@@ -237,9 +330,19 @@
     if (!section || section.hidden) return;
     const status = $('#tf27-status');
     if (!tf.data) { status.textContent = tf.failed ? 'Прогноз недоступен: файл traffic-forecast-2027.json не опубликован.' : 'Загрузка прогноза…'; $('#tf27-body').hidden = true; return; }
-    status.textContent = '';
     $('#tf27-body').hidden = false;
     renderControls();
+    const sb = growth();
+    status.textContent = sb && !tf.clean ? 'Факт без роботов недоступен. Плановые значения доступны.' : '';
+    $('#tf27-intro').textContent = sb
+      ? 'Skillbox Media: новая сезонная база, план развития и амбициозная цель. План и факт считаем по SEO-визитам без роботов.'
+      : 'План SEO-трафика по месяцам 2027 года: коридор между базой и благоприятным сценарием. Факт месяца в коридоре — норма, выше благоприятного — сильный результат, ниже базы — отставание.';
+    $('#tf27-chart-title').textContent = sb ? 'Динамика по месяцам и цели на 2027 год' : 'Динамика по месяцам и коридор 2027';
+    $('#tf27-legend-base').textContent = sb ? 'Новая база + сезонность' : 'База';
+    $('#tf27-legend-fav').textContent = sb ? 'Амбициозная цель' : 'Благоприятный';
+    $('#tf27-legend-plan').hidden = !sb;
+    $('#tf27-legend-band').hidden = sb;
+    $('#tf27-chart').setAttribute('aria-label', sb ? 'SEO-визиты без роботов по месяцам: факт и план 2027' : 'SEO-визиты по месяцам: факт и коридор плана 2027');
     const list = rows();
     const r = renderRange();
     renderKpis(list);
@@ -264,7 +367,14 @@
       if (/^\d{4}-\d{2}$/.test(params.get('tf_from') || '')) tf.from = params.get('tf_from');
       if (/^\d{4}-\d{2}$/.test(params.get('tf_to') || '')) tf.to = params.get('tf_to');
       tf.loading = window.loadJSON('traffic-forecast-2027.json', { softFail: true })
-        .then((d) => { if (!d || !d.projects) throw new Error('invalid'); tf.data = d; if (!d.projects[tf.project]) tf.project = 'skillbox-media'; })
+        .then(async (d) => {
+          if (!d || !d.projects) throw new Error('invalid');
+          if (d.projects['skillbox-media']?.planMethod === 'seasonal-growth-v1') {
+            tf.clean = await window.loadJSON('skillbox-media-clean-fact.json', { softFail: true }).catch(() => null);
+          }
+          tf.data = d;
+          if (!d.projects[tf.project]) tf.project = 'skillbox-media';
+        })
         .catch(() => { tf.failed = true; });
       render();
     }
